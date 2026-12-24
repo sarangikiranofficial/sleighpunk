@@ -1,0 +1,1394 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createReindeer, updateReindeer } from './reindeer.js';
+
+let santaModelPromise;
+
+function createSeatedSanta(scene, showcase = false) {
+  const oriented = new THREE.Group();
+  oriented.rotation.y = Math.PI;
+  oriented.add(scene.clone(true));
+  oriented.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(oriented);
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  const scale = 1.75 / size.y;
+  const hip = 0.14;
+  const hipSourceY = bounds.min.y + size.y * 0.49;
+  const fit = new THREE.Matrix4().makeScale(scale, scale, scale);
+  fit.setPosition(-center.x * scale, hip - hipSourceY * scale, 0.04 - center.z * scale);
+  const seated = new THREE.Group();
+  const kneeLength = 1.75 * 0.25;
+  const point = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const axis = new THREE.Vector3(1, 0, 0);
+  const crimson = new THREE.Color(0x981326);
+  const fur = new THREE.Color(0xf1dfbd);
+  const charcoal = new THREE.Color(0x24202a);
+  const skin = new THREE.Color(0xe6a17c);
+  const color = new THREE.Color();
+  const smooth = THREE.MathUtils.smoothstep;
+  const gripSum = new THREE.Vector3();
+  let gripCount = 0;
+  oriented.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const geometry = obj.geometry.clone();
+    const source = obj.geometry.getAttribute('position');
+    const colors = new Float32Array(source.count * 3);
+    for (let i = 0; i < source.count; i++) {
+      const x = Math.abs(source.getX(i));
+      const y = source.getY(i);
+      const z = source.getZ(i); // The source face points toward +Z.
+      color.copy(crimson);
+      const boot = 1 - smooth(y, -0.59, -0.55);
+      const belt = smooth(y, -0.06, -0.04) * (1 - smooth(y, 0.07, 0.09));
+      const glove = smooth(x, 0.32, 0.38) * (1 - smooth(y, 0.04, 0.10)) * smooth(y, -0.25, -0.20);
+      color.lerp(charcoal, Math.max(boot, belt, glove));
+      const hem = smooth(y, -0.22, -0.19) * (1 - smooth(y, -0.15, -0.12)) * (1 - smooth(x, 0.29, 0.34));
+      const brim = smooth(y, 0.77, 0.79) * (1 - smooth(y, 0.82, 0.84));
+      const beard = smooth(y, 0.41, 0.45) * (1 - smooth(y, 0.64, 0.67))
+        * smooth(z, 0.06, 0.12) * (1 - smooth(x, 0.13, 0.19));
+      const trim = (1 - smooth(x, 0.025, 0.045)) * smooth(z, 0.13, 0.18)
+        * smooth(y, 0.09, 0.12) * (1 - smooth(y, 0.42, 0.45));
+      color.lerp(fur, Math.max(hem, brim, beard, trim));
+      const face = smooth(y, 0.63, 0.66) * (1 - smooth(y, 0.76, 0.79))
+        * smooth(z, 0.035, 0.085) * (1 - smooth(x, 0.12, 0.16));
+      color.lerp(skin, face);
+      color.toArray(colors, i * 3);
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(fit, obj.matrixWorld));
+    const positions = geometry.getAttribute('position');
+    const normals = geometry.getAttribute('normal');
+    // Bend the standing mesh at the hips and knees, leaving the arms with the torso.
+    for (let i = 0; i < positions.count; i++) {
+      point.fromBufferAttribute(positions, i);
+      if (showcase) {
+        const x = source.getX(i);
+        const y = source.getY(i);
+        const arm = smooth(Math.abs(x), 0.20, 0.34) * (1 - smooth(y, 0.45, 0.55)) * smooth(y, -0.27, -0.19);
+        // Reach one arm forward and lift the other toward the shoulder.
+        const side = point.x > 0 ? 1 : -1;
+        const shoulder = new THREE.Vector3(side * 0.27, 0.61, 0.04);
+        const elbow = new THREE.Vector3(side * 0.35, 0.34, 0.04);
+        const bend = arm * (1 - smooth(y, 0.15, 0.25)) * (side > 0 ? 1.3 : 0.25);
+        const angle = arm * (side > 0 ? 1.65 : 1.12);
+        point.sub(elbow).applyAxisAngle(axis, bend).add(elbow);
+        point.sub(shoulder).applyAxisAngle(axis, angle).add(shoulder);
+        if (normals) {
+          normal.fromBufferAttribute(normals, i).applyAxisAngle(axis, angle + bend);
+          normals.setXYZ(i, normal.x, normal.y, normal.z);
+        }
+      }
+      const legWeight = 1 - THREE.MathUtils.smoothstep(Math.abs(point.x), 0.24, 0.39);
+      const hipWeight = 1 - THREE.MathUtils.smoothstep(point.y, hip - 0.08, hip + 0.08);
+      const kneeWeight = 1 - THREE.MathUtils.smoothstep(point.y, hip - kneeLength - 0.08, hip - kneeLength + 0.08);
+      const hipAngle = Math.PI * 0.5 * legWeight * hipWeight;
+      const kneeAngle = -Math.PI * 0.5 * legWeight * kneeWeight;
+      point.y -= hip;
+      point.applyAxisAngle(axis, hipAngle);
+      point.z += kneeLength;
+      point.applyAxisAngle(axis, kneeAngle);
+      point.z -= kneeLength;
+      point.y += hip;
+      positions.setXYZ(i, point.x, point.y, point.z);
+      if (showcase && source.getX(i) < -0.34 && source.getY(i) > -0.24 && source.getY(i) < -0.08) {
+        gripSum.add(point);
+        gripCount++;
+      }
+      if (normals) {
+        normal.fromBufferAttribute(normals, i).applyAxisAngle(axis, hipAngle + kneeAngle);
+        normals.setXYZ(i, normal.x, normal.y, normal.z);
+      }
+    }
+    positions.needsUpdate = true;
+    if (normals) normals.needsUpdate = true;
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true, roughness: 0.82, metalness: 0.02,
+    }));
+    mesh.castShadow = obj.castShadow;
+    mesh.receiveShadow = obj.receiveShadow;
+    seated.add(mesh);
+  });
+  seated.scale.setScalar(1.4);
+  seated.position.set(0, hip * (1 - 1.4), 0.04 * (1 - 1.4));
+  if (gripCount) {
+    seated.userData.gripPoint = gripSum.multiplyScalar(1 / gripCount).multiplyScalar(1.4).add(seated.position);
+  }
+  return seated;
+}
+
+function createMahoganyTextures() {
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = 512;
+  colorCanvas.height = 512;
+  const cCtx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = 512;
+  bumpCanvas.height = 512;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  const grad = cCtx.createLinearGradient(0, 0, 512, 512);
+  grad.addColorStop(0, '#2b140c');
+  grad.addColorStop(0.5, '#4a2518');
+  grad.addColorStop(1, '#2b140c');
+  cCtx.fillStyle = grad;
+  cCtx.fillRect(0, 0, 512, 512);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 220; i++) {
+    const y = Math.random() * 512;
+    const h = 1 + Math.random() * 3.5;
+    const dark = i % 2 === 0;
+    cCtx.fillStyle = dark ? 'rgba(24, 9, 4, 0.42)' : 'rgba(98, 48, 28, 0.28)';
+    cCtx.beginPath();
+    cCtx.moveTo(0, y);
+    cCtx.bezierCurveTo(170, y + (Math.random() - 0.5) * 14, 340, y + (Math.random() - 0.5) * 14, 512, y);
+    cCtx.lineTo(512, y + h);
+    cCtx.lineTo(0, y + h);
+    cCtx.closePath();
+    cCtx.fill();
+
+    bCtx.fillStyle = dark ? 'rgba(55, 55, 55, 0.5)' : 'rgba(195, 195, 195, 0.35)';
+    bCtx.fillRect(0, y, 512, h * 0.7);
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, bumpMap };
+}
+
+function createVelvetTuftBumpTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#c8c8c8';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const step = 32;
+  ctx.strokeStyle = '#606060';
+  ctx.lineWidth = 3;
+  for (let i = -256; i < 512; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 256, 256);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(i, 256);
+    ctx.lineTo(i + 256, 0);
+    ctx.stroke();
+  }
+
+  // Tuft dimples at intersections
+  ctx.fillStyle = '#383838';
+  for (let x = 0; x <= 256; x += step) {
+    for (let y = 0; y <= 256; y += step) {
+      ctx.beginPath();
+      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+function createPeppermintStripeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f8f8fa';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.fillStyle = '#e01230';
+  for (let i = -256; i < 512; i += 48) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 22, 0);
+    ctx.lineTo(i + 278, 256);
+    ctx.lineTo(i + 256, 256);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createPeppermintSpiralTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const cx = 128;
+  const cy = 128;
+  const arms = 6;
+  ctx.strokeStyle = '#e01230';
+  ctx.lineWidth = 22;
+  ctx.lineCap = 'round';
+
+  for (let a = 0; a < arms; a++) {
+    ctx.beginPath();
+    const baseAngle = (a / arms) * Math.PI * 2;
+    for (let r = 4; r <= 128; r += 3) {
+      const theta = baseAngle + r * 0.026;
+      const x = cx + Math.cos(theta) * r;
+      const y = cy + Math.sin(theta) * r;
+      if (r === 4) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createHoloWindshieldTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, 256, 128);
+  ctx.fillStyle = 'rgba(0, 225, 255, 0.14)';
+  ctx.fillRect(0, 0, 256, 128);
+
+  ctx.strokeStyle = 'rgba(0, 225, 255, 0.85)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(3, 3, 250, 122);
+
+  ctx.strokeStyle = 'rgba(0, 225, 255, 0.25)';
+  ctx.lineWidth = 1;
+  for (let x = 24; x < 256; x += 24) {
+    ctx.beginPath();
+    ctx.moveTo(x, 4);
+    ctx.lineTo(x, 124);
+    ctx.stroke();
+  }
+  for (let y = 16; y < 128; y += 16) {
+    ctx.beginPath();
+    ctx.moveTo(4, y);
+    ctx.lineTo(252, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(0, 255, 180, 0.78)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(128, 64, 20, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createScrolledSleighPanelGeometry() {
+  // Smooth high-segment classic ornate scrolled sleigh side profile
+  const shape = new THREE.Shape();
+  shape.moveTo(-1.38, 0.04);
+  shape.lineTo(1.44, 0.04);
+  shape.bezierCurveTo(1.72, 0.42, 1.78, 1.08, 1.4, 1.24);   // high curled-back backrest
+  shape.bezierCurveTo(1.16, 1.32, 1.02, 1.08, 1.18, 0.94);  // rear scroll curl
+  shape.bezierCurveTo(0.88, 0.72, 0.58, 0.44, 0.08, 0.44);  // deeply dipped red-velvet seat
+  shape.bezierCurveTo(-0.52, 0.44, -0.84, 0.78, -1.2, 1.02); // sweeping front wall
+  shape.bezierCurveTo(-1.56, 1.2, -1.68, 0.88, -1.38, 0.74); // inward/upward rolled hood
+  shape.bezierCurveTo(-1.58, 0.54, -1.55, 0.22, -1.38, 0.04);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    curveSegments: 28,
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelThickness: 0.08,
+    bevelSize: 0.05,
+    bevelSegments: 5,
+  });
+  geo.rotateY(-Math.PI / 2);
+  return geo;
+}
+
+function createSantaBeltTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#141115';
+  ctx.fillRect(0, 0, 256, 64);
+
+  ctx.strokeStyle = '#6c5a46';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([7, 5]);
+  for (const y of [9, 55]) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(3, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSanta(stripeTex, spiralTex, cyanNeonMat, brassMat, steelMat) {
+  const santa = new THREE.Group();
+
+  const coatMat = new THREE.MeshStandardMaterial({ color: 0x9e0e22, roughness: 0.85, metalness: 0.0 });
+  const furMat = new THREE.MeshStandardMaterial({ color: 0xf4f7ff, roughness: 0.94, metalness: 0.0 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf4b996, roughness: 0.68, metalness: 0.0 });
+  const cheekMat = new THREE.MeshStandardMaterial({ color: 0xe6987e, roughness: 0.72, metalness: 0.0 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x171316, roughness: 0.42, metalness: 0.12 });
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x1a1518, roughness: 0.5, metalness: 0.1 });
+  const beltMat = new THREE.MeshStandardMaterial({
+    map: createSantaBeltTexture(),
+    roughness: 0.52,
+    metalness: 0.1,
+  });
+  const santaBrassMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a238,
+    metalness: 0.85,
+    roughness: 0.25,
+  });
+
+  // Upper body pivot at waist/pelvis
+  const upperBody = new THREE.Group();
+  upperBody.position.set(0, 0.16, 0.1);
+  santa.add(upperBody);
+
+  // Sculpted broad-shouldered stout torso via LatheGeometry
+  const torsoProfile = [
+    new THREE.Vector2(0.01, 0.0),
+    new THREE.Vector2(0.42, 0.02),  // heavy coat skirt hem
+    new THREE.Vector2(0.41, 0.18),  // stout lower waist
+    new THREE.Vector2(0.39, 0.3),   // belt cinch
+    new THREE.Vector2(0.44, 0.48),  // barrel chest
+    new THREE.Vector2(0.45, 0.62),  // broad shoulders
+    new THREE.Vector2(0.32, 0.73),  // trapezius slope
+    new THREE.Vector2(0.18, 0.76),  // neck base
+    new THREE.Vector2(0.01, 0.76),
+  ];
+  const torsoGeo = new THREE.LatheGeometry(torsoProfile, 24);
+  const torsoMesh = new THREE.Mesh(torsoGeo, coatMat);
+  torsoMesh.scale.set(1.08, 1.0, 0.86);
+  upperBody.add(torsoMesh);
+
+  // Coat bottom hem plush white fur trim
+  const hemTrim = new THREE.Mesh(new THREE.TorusGeometry(0.415, 0.072, 10, 24), furMat);
+  hemTrim.rotation.x = Math.PI / 2;
+  hemTrim.scale.set(1.09, 0.87, 1);
+  hemTrim.position.y = 0.03;
+  upperBody.add(hemTrim);
+
+  // Center front plush white fur placket (vertical strip collar to hem)
+  const placket = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.6, 8, 10), furMat);
+  placket.scale.set(1.05, 1.0, 0.58);
+  placket.position.set(0, 0.37, -0.37);
+  placket.rotation.x = -0.05;
+  upperBody.add(placket);
+
+  // Thick plush white fur collar trim around neck/shoulders
+  const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.082, 10, 22), furMat);
+  collarTrim.rotation.x = Math.PI / 2;
+  collarTrim.scale.set(1.12, 0.96, 1);
+  collarTrim.position.y = 0.73;
+  upperBody.add(collarTrim);
+
+  // Wide black stitched leather belt + chunky brushed-brass buckle
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.405, 0.415, 0.145, 22), beltMat);
+  belt.scale.set(1.1, 1.0, 0.88);
+  belt.position.y = 0.25;
+  upperBody.add(belt);
+
+  const buckleGroup = new THREE.Group();
+  buckleGroup.position.set(0, 0.25, -0.375);
+  upperBody.add(buckleGroup);
+  const bTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.042, 0.065), santaBrassMat);
+  bTop.position.y = 0.065;
+  const bBot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.042, 0.065), santaBrassMat);
+  bBot.position.y = -0.065;
+  const bLeft = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.17, 0.065), santaBrassMat);
+  bLeft.position.x = -0.089;
+  const bRight = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.17, 0.065), santaBrassMat);
+  bRight.position.x = 0.089;
+  const bProng = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.075), santaBrassMat);
+  bProng.position.z = 0.005;
+  buckleGroup.add(bTop, bBot, bLeft, bRight, bProng);
+
+  // Thick neck connecting collar to head
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.155, 0.18, 12), skinMat);
+  neck.position.set(0, 0.8, 0.0);
+  upperBody.add(neck);
+
+  // Sculpted Head Group (defined jawline, nose, brow, layered beard, slouching hat, aviator goggles)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.96, -0.01);
+  upperBody.add(headGroup);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 16), skinMat);
+  cranium.scale.set(0.96, 1.04, 1.02);
+  headGroup.add(cranium);
+
+  // Defined jawline & chin
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.168, 14, 12), skinMat);
+  jaw.position.set(0, -0.095, -0.045);
+  jaw.scale.set(1.04, 0.78, 1.02);
+  headGroup.add(jaw);
+
+  // Warm cheeks & ears
+  for (const side of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), cheekMat);
+    cheek.position.set(side * 0.11, -0.015, -0.155);
+    cheek.scale.set(1.0, 0.72, 0.65);
+    headGroup.add(cheek);
+
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), skinMat);
+    ear.position.set(side * 0.195, 0.0, 0.01);
+    ear.scale.set(0.48, 0.95, 0.75);
+    headGroup.add(ear);
+  }
+
+  // Distinct sculpted nose (bridge + warm rosy tip)
+  const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.09, 0.065), skinMat);
+  noseBridge.position.set(0, 0.015, -0.2);
+  noseBridge.rotation.x = 0.28;
+  headGroup.add(noseBridge);
+
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), cheekMat);
+  noseTip.position.set(0, -0.025, -0.235);
+  noseTip.scale.set(1.08, 0.85, 0.95);
+  headGroup.add(noseTip);
+
+  // Full layered sculpted white beard curving naturally over his broad chest
+  const beardMain = new THREE.Mesh(new THREE.ConeGeometry(0.225, 0.42, 14), furMat);
+  beardMain.position.set(0, -0.24, -0.16);
+  beardMain.rotation.x = Math.PI - 0.34;
+  beardMain.scale.set(1.12, 1.0, 0.72);
+  headGroup.add(beardMain);
+
+  const beardCenterPuff = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), furMat);
+  beardCenterPuff.position.set(0, -0.16, -0.175);
+  beardCenterPuff.scale.set(1.22, 0.92, 0.88);
+  headGroup.add(beardCenterPuff);
+
+  for (const side of [-1, 1]) {
+    const sideBurn = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.16, 6, 10), furMat);
+    sideBurn.position.set(side * 0.145, -0.1, -0.12);
+    sideBurn.rotation.z = side * -0.24;
+    sideBurn.rotation.x = 0.18;
+    headGroup.add(sideBurn);
+
+    const beardLayer = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.26, 10), furMat);
+    beardLayer.position.set(side * 0.095, -0.22, -0.165);
+    beardLayer.rotation.x = Math.PI - 0.32;
+    beardLayer.rotation.z = side * 0.18;
+    headGroup.add(beardLayer);
+
+    // Bushy curled mustache
+    const stache = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.12, 6, 10), furMat);
+    stache.position.set(side * 0.082, -0.068, -0.215);
+    stache.rotation.z = side * 1.18;
+    stache.rotation.y = side * -0.22;
+    headGroup.add(stache);
+
+    // Bushy white eyebrows
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.072, 5, 6), furMat);
+    brow.position.set(side * 0.085, 0.095, -0.185);
+    brow.rotation.z = Math.PI / 2 - side * 0.18;
+    headGroup.add(brow);
+  }
+
+  // Classic slouching red hat tilted slightly back with thick fur rim & pom-pom
+  const hatGroup = new THREE.Group();
+  hatGroup.position.set(0, 0.125, 0.015);
+  hatGroup.rotation.x = -0.14;
+  headGroup.add(hatGroup);
+
+  const hatRim = new THREE.Mesh(new THREE.TorusGeometry(0.222, 0.068, 12, 22), furMat);
+  hatRim.rotation.x = Math.PI / 2;
+  hatGroup.add(hatRim);
+
+  const hatCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.02, 0.0),
+    new THREE.Vector3(0, 0.18, 0.06),
+    new THREE.Vector3(0.03, 0.3, 0.18),
+    new THREE.Vector3(0.06, 0.24, 0.34),
+  ]);
+  const hatMesh = new THREE.Mesh(new THREE.TubeGeometry(hatCurve, 18, 0.155, 14, false), coatMat);
+  hatMesh.scale.set(1.0, 0.92, 1.0);
+  hatGroup.add(hatMesh);
+
+  const hatCapTip = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.26, 12), coatMat);
+  hatCapTip.position.set(0.06, 0.2, 0.38);
+  hatCapTip.rotation.x = 1.9;
+  hatGroup.add(hatCapTip);
+
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 10), furMat);
+  pom.position.set(0.07, 0.17, 0.49);
+  hatGroup.add(pom);
+
+  // Articulated Left Arm (shoulder + elbow + fur cuff + gauntlet glove)
+  const leftShoulder = new THREE.Group();
+  leftShoulder.position.set(-0.46, 0.62, 0.0);
+  upperBody.add(leftShoulder);
+
+  const lDeltoid = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), coatMat);
+  leftShoulder.add(lDeltoid);
+
+  const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.092, 0.3, 12), coatMat);
+  lUpper.position.y = -0.15;
+  leftShoulder.add(lUpper);
+
+  const leftElbow = new THREE.Group();
+  leftElbow.position.set(0, -0.3, 0);
+  leftShoulder.add(leftElbow);
+
+  const lElbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), coatMat);
+  leftElbow.add(lElbowCap);
+
+  const lFore = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.082, 0.28, 12), coatMat);
+  lFore.position.y = -0.14;
+  leftElbow.add(lFore);
+
+  const lCuff = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.044, 8, 16), furMat);
+  lCuff.rotation.x = Math.PI / 2;
+  lCuff.position.y = -0.27;
+  leftElbow.add(lCuff);
+
+  const lGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.074, 0.09, 10), gloveMat);
+  lGauntlet.position.y = -0.33;
+  leftElbow.add(lGauntlet);
+
+  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 8), gloveMat);
+  lHand.scale.set(0.95, 1.08, 0.82);
+  lHand.position.y = -0.4;
+  leftElbow.add(lHand);
+
+  // Articulated Right Arm (shoulder + elbow + fur cuff + gauntlet glove)
+  const rightShoulder = new THREE.Group();
+  rightShoulder.position.set(0.46, 0.62, 0.0);
+  upperBody.add(rightShoulder);
+
+  const rDeltoid = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), coatMat);
+  rightShoulder.add(rDeltoid);
+
+  const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.092, 0.3, 12), coatMat);
+  rUpper.position.y = -0.15;
+  rightShoulder.add(rUpper);
+
+  const rightElbow = new THREE.Group();
+  rightElbow.position.set(0, -0.3, 0);
+  rightShoulder.add(rightElbow);
+
+  const rElbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), coatMat);
+  rightElbow.add(rElbowCap);
+
+  const rFore = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.082, 0.28, 12), coatMat);
+  rFore.position.y = -0.14;
+  rightElbow.add(rFore);
+
+  const rCuff = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.044, 8, 16), furMat);
+  rCuff.rotation.x = Math.PI / 2;
+  rCuff.position.y = -0.27;
+  rightElbow.add(rCuff);
+
+  const rGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.074, 0.09, 10), gloveMat);
+  rGauntlet.position.y = -0.33;
+  rightElbow.add(rGauntlet);
+
+  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 8), gloveMat);
+  rHand.scale.set(0.95, 1.08, 0.82);
+  rHand.position.y = -0.4;
+  rightElbow.add(rHand);
+
+  // Articulated Legs with Hip + Knee Joints & Cuffed Dark Leather Boots
+  const legsGroup = new THREE.Group();
+  legsGroup.position.set(0, 0.14, 0.04);
+  santa.add(legsGroup);
+
+  const legPivots = [];
+  for (const side of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.21, 0, 0);
+    legsGroup.add(hip);
+
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.115, 0.4, 12), coatMat);
+    thigh.rotation.x = Math.PI / 2;
+    thigh.position.z = -0.2;
+    hip.add(thigh);
+
+    const knee = new THREE.Group();
+    knee.position.set(0, 0, -0.4);
+    hip.add(knee);
+
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.114, 10, 8), coatMat);
+    knee.add(kneeCap);
+
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.096, 0.3, 12), coatMat);
+    shin.rotation.x = Math.PI / 2;
+    shin.position.z = -0.15;
+    knee.add(shin);
+
+    // Sturdy dark cuffed leather boot
+    const bootCuff = new THREE.Mesh(new THREE.TorusGeometry(0.106, 0.028, 8, 14), bootMat);
+    bootCuff.position.z = -0.24;
+    knee.add(bootCuff);
+
+    const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.094, 0.22, 12), bootMat);
+    bootShaft.rotation.x = Math.PI / 2;
+    bootShaft.position.z = -0.34;
+    knee.add(bootShaft);
+
+    const bootFoot = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.14, 6, 10), bootMat);
+    bootFoot.position.set(0, 0.095, -0.42);
+    knee.add(bootFoot);
+
+    const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.26, 0.045), gloveMat);
+    bootSole.position.set(0, 0.07, -0.5);
+    knee.add(bootSole);
+
+    legPivots.push({ hip, knee, side });
+  }
+
+  // Cartoonishly Oversized J-Hook Candy Cane Bazooka (Right Side)
+  const bazookaGroup = new THREE.Group();
+  const bazookaMat = new THREE.MeshStandardMaterial({
+    map: stripeTex,
+    roughness: 0.3,
+    metalness: 0.15,
+  });
+
+  // Barrel bent into a distinct UPWARD J-hook candy cane curve at the rear (like an inverted umbrella handle)
+  const jHookCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.44, 0.44),    // J-hook tip curving upward & forward
+    new THREE.Vector3(0, 0.62, 0.68),    // top arch of upward J-hook
+    new THREE.Vector3(0, 0.42, 0.86),    // rear vertical rise
+    new THREE.Vector3(0, 0.12, 0.54),    // J-hook neck
+    new THREE.Vector3(0, 0.02, -0.15),   // straight main barrel
+    new THREE.Vector3(0, 0.0, -0.98),    // muzzle end
+  ]);
+  const bazookaBarrel = new THREE.Mesh(new THREE.TubeGeometry(jHookCurve, 38, 0.155, 14, false), bazookaMat);
+  bazookaGroup.add(bazookaBarrel);
+
+  // Brass reinforcement clamps
+  for (const cz of [-0.65, -0.15, 0.32]) {
+    const clamp = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.026, 8, 18), brassMat);
+    clamp.position.set(0, 0.01, cz);
+    bazookaGroup.add(clamp);
+  }
+
+  // Flared brass muzzle bell + cyan neon sight ring
+  const muzzleBell = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.165, 0.26, 16), brassMat);
+  muzzleBell.rotation.x = Math.PI / 2;
+  muzzleBell.position.set(0, 0, -1.04);
+  bazookaGroup.add(muzzleBell);
+
+  const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.022, 8, 18), cyanNeonMat);
+  muzzleRing.position.set(0, 0, -1.16);
+  bazookaGroup.add(muzzleRing);
+
+  // Small tactical scope on top
+  const scopeMount = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.14), steelMat);
+  scopeMount.position.set(0, 0.18, -0.25);
+  bazookaGroup.add(scopeMount);
+
+  const scopeBody = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.36, 12), steelMat);
+  scopeBody.rotation.x = Math.PI / 2;
+  scopeBody.position.set(0, 0.25, -0.25);
+  bazookaGroup.add(scopeBody);
+
+  const scopeLens = new THREE.Mesh(new THREE.CircleGeometry(0.05, 12), cyanNeonMat);
+  scopeLens.position.set(0, 0.25, -0.44);
+  scopeLens.rotation.y = Math.PI;
+  bazookaGroup.add(scopeLens);
+
+  // Swirled peppermint disc rack mounted cleanly underneath/behind the upward bend
+  const rackFrame = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.48), brassMat);
+  rackFrame.position.set(-0.18, -0.12, 0.46);
+  bazookaGroup.add(rackFrame);
+
+  const discAmmoMat = new THREE.MeshStandardMaterial({ map: spiralTex, roughness: 0.28 });
+  for (let d = 0; d < 3; d++) {
+    const ammoDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 18), discAmmoMat);
+    ammoDisc.rotation.z = Math.PI / 2;
+    ammoDisc.position.set(-0.24 - d * 0.05, -0.12, 0.46);
+    bazookaGroup.add(ammoDisc);
+  }
+
+  const muzzlePoint = new THREE.Object3D();
+  muzzlePoint.position.set(0, 0, -1.24);
+  bazookaGroup.add(muzzlePoint);
+
+  return {
+    santa,
+    upperBody,
+    legsGroup,
+    leftShoulder,
+    leftElbow,
+    rightShoulder,
+    rightElbow,
+    legPivots,
+    bazookaGroup,
+    muzzlePoint,
+  };
+}
+
+export function setShowcasePose(group, isShowcase) {
+  if (group?.userData?.setShowcasePose) {
+    group.userData.setShowcasePose(isShowcase);
+  }
+}
+
+export function createSleigh() {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  root.add(rig);
+
+  // 1. PBR Materials & Procedural Textures
+  const { map: woodMap, bumpMap: woodBump } = createMahoganyTextures();
+  const woodMat = new THREE.MeshPhysicalMaterial({
+    map: woodMap,
+    bumpMap: woodBump,
+    bumpScale: 0.025,
+    roughness: 0.35,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.22,
+  });
+
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a238,
+    metalness: 0.9,
+    roughness: 0.22,
+  });
+
+  const velvetMat = new THREE.MeshStandardMaterial({
+    color: 0x8b1224,
+    bumpMap: createVelvetTuftBumpTexture(),
+    bumpScale: 0.03,
+    roughness: 0.9,
+    metalness: 0.04,
+  });
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x262e42,
+    roughness: 0.32,
+    metalness: 0.88,
+  });
+
+  const runnerMetalMat = new THREE.MeshStandardMaterial({
+    color: 0x161a28,
+    roughness: 0.24,
+    metalness: 0.92,
+  });
+
+  const cyanNeonMat = new THREE.MeshStandardMaterial({
+    color: 0x00e1ff,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 1.5,
+    roughness: 0.15,
+  });
+
+  const magentaNeonMat = new THREE.MeshStandardMaterial({
+    color: 0xff005c,
+    emissive: 0xff005c,
+    emissiveIntensity: 1.5,
+    roughness: 0.15,
+  });
+
+  const sleighBody = new THREE.Group();
+  rig.add(sleighBody);
+
+  // 2. Classic Scrolled Sleigh Body (ExtrudeGeometry + matching brass trim rail)
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.16, 2.75), woodMat);
+  floor.position.set(0, 0.1, 0.05);
+  sleighBody.add(floor);
+
+  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.77, 0.77, 0.68, 16, 1, false, 0, Math.PI), woodMat);
+  hood.rotation.z = Math.PI / 2;
+  hood.rotation.y = Math.PI / 2;
+  hood.position.set(0, 0.42, -1.16);
+  hood.scale.set(1.0, 0.72, 1.0);
+  sleighBody.add(hood);
+
+  const sidePanelGeo = createScrolledSleighPanelGeometry();
+  for (const side of [-1, 1]) {
+    const panel = new THREE.Mesh(sidePanelGeo, woodMat);
+    panel.position.set(side * 0.76, 0.04, 0);
+    sleighBody.add(panel);
+
+    const trimCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.82, 0.96, 1.2),
+      new THREE.Vector3(side * 0.82, 1.22, 1.42),
+      new THREE.Vector3(side * 0.82, 0.62, 0.5),
+      new THREE.Vector3(side * 0.82, 0.52, -0.35),
+      new THREE.Vector3(side * 0.82, 1.06, -1.24),
+      new THREE.Vector3(side * 0.82, 0.8, -1.42),
+    ]);
+    const trimRail = new THREE.Mesh(new THREE.TubeGeometry(trimCurve, 32, 0.03, 8, false), brassMat);
+    sleighBody.add(trimRail);
+  }
+
+  const rearWall = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.96, 0.14), woodMat);
+  rearWall.position.set(0, 0.6, 1.4);
+  rearWall.rotation.x = -0.2;
+  sleighBody.add(rearWall);
+
+  // Tufted Red Velvet Seat & Backrest Cushions
+  const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.24, 0.98), velvetMat);
+  seatCushion.position.set(0, 0.26, -0.02);
+  sleighBody.add(seatCushion);
+
+  const backCushion = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.72, 0.22), velvetMat);
+  backCushion.position.set(0, 0.62, 0.48);
+  backCushion.rotation.x = -0.24;
+  sleighBody.add(backCushion);
+
+  // 3. Razor-Sleek Brushed-Chrome Bottom Runners (lower & continuous) + Continuous Solid LED Strips
+  const chromeBladeMat = new THREE.MeshStandardMaterial({
+    color: 0xb8c6d8,
+    roughness: 0.16,
+    metalness: 0.96,
+  });
+  for (const side of [-1, 1]) {
+    const x = side * 0.78;
+    const runnerPts = [
+      new THREE.Vector3(x, -0.14, 2.38),  // small sleek rear curl
+      new THREE.Vector3(x, -0.44, 1.92),
+      new THREE.Vector3(x, -0.46, 0.6),
+      new THREE.Vector3(x, -0.46, -1.35),
+      new THREE.Vector3(x, -0.22, -2.58), // extended far forward
+      new THREE.Vector3(x, 0.44, -3.12),  // sharp upward racing blade tip
+      new THREE.Vector3(x, 0.72, -2.86),
+    ];
+    const runnerCurve = new THREE.CatmullRomCurve3(runnerPts);
+    const bladeGroup = new THREE.Group();
+    const runnerMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(runnerCurve, 64, 0.05, 8, false),
+      chromeBladeMat
+    );
+    runnerMesh.scale.set(0.45, 1.15, 1);
+    runnerMesh.position.x = x * (1 - 0.45);
+    bladeGroup.add(runnerMesh);
+
+    const ledMat = side < 0 ? cyanNeonMat : magentaNeonMat;
+    const ledStrip = new THREE.Mesh(
+      new THREE.TubeGeometry(runnerCurve, 64, 0.011, 6, false),
+      ledMat
+    );
+    ledStrip.position.y = -0.052;
+    bladeGroup.add(ledStrip);
+    sleighBody.add(bladeGroup);
+
+    // 2 sleek swept blade-struts connecting sleigh belly to runner
+    for (const sz of [-0.75, 0.88]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.56, 0.14), chromeBladeMat);
+      strut.position.set(x, -0.18, sz);
+      strut.rotation.x = 0.28;
+      sleighBody.add(strut);
+    }
+  }
+
+  // 4. Curved Hanging Ornaments on LEFT SIDE ONLY (Ornament Cannon side)
+  const baubleTints = [
+    { color: 0x33ddff, emissive: 0x0088aa },
+    { color: 0xff2244, emissive: 0xaa0022 },
+    { color: 0xffcc44, emissive: 0x996600 },
+    { color: 0x33ddff, emissive: 0x0088aa },
+    { color: 0xff2244, emissive: 0xaa0022 },
+  ];
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0x161a24, roughness: 0.5, metalness: 0.6 });
+
+  {
+    const side = -1;
+    const gx = side * 0.88;
+    const garlandCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(gx, 0.84, -0.65),
+      new THREE.Vector3(gx + side * 0.03, 0.66, -0.15),
+      new THREE.Vector3(gx + side * 0.04, 0.58, 0.35),
+      new THREE.Vector3(gx + side * 0.03, 0.68, 0.85),
+      new THREE.Vector3(gx, 0.88, 1.25),
+    ]);
+    const garlandCable = new THREE.Mesh(new THREE.TubeGeometry(garlandCurve, 24, 0.014, 6, false), cableMat);
+    sleighBody.add(garlandCable);
+
+    for (let i = 0; i < 5; i++) {
+      const t = 0.14 + i * 0.18;
+      const pt = garlandCurve.getPoint(t);
+      const bt = baubleTints[i];
+      const baubleMat = new THREE.MeshPhysicalMaterial({
+        color: bt.color,
+        emissive: bt.emissive,
+        emissiveIntensity: 0.25,
+        roughness: 0.08,
+        metalness: 0.15,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+      });
+
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.005, 6, 10), brassMat);
+      hook.position.set(pt.x, pt.y - 0.02, pt.z);
+      sleighBody.add(hook);
+
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.048, 10), brassMat);
+      cap.position.set(pt.x, pt.y - 0.06, pt.z);
+      sleighBody.add(cap);
+
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 14), baubleMat);
+      orb.position.set(pt.x, pt.y - 0.155, pt.z);
+      sleighBody.add(orb);
+    }
+  }
+
+  // Visible Gift Bay (8 varied-size gift boxes with contrasting metallic ribbons & bow loops)
+  const giftPalette = [
+    { box: 0xff005c, rib: 0x00e1ff },
+    { box: 0x00e1ff, rib: 0xd4a238 },
+    { box: 0x2dff9a, rib: 0xff005c },
+    { box: 0xffaa00, rib: 0xffffff },
+    { box: 0xb44cff, rib: 0x2dff9a },
+    { box: 0xff2244, rib: 0xd4a238 },
+    { box: 0x00b8ff, rib: 0xff005c },
+    { box: 0xd4a238, rib: 0x00e1ff },
+  ];
+  for (let i = 0; i < 8; i++) {
+    const gp = giftPalette[i];
+    const gGroup = new THREE.Group();
+    const bw = 0.28 + (i % 3) * 0.06;
+    const bh = 0.24 + ((i + 1) % 2) * 0.08;
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(bw, bh, bw),
+      new THREE.MeshStandardMaterial({ color: gp.box, roughness: 0.42 })
+    );
+    gGroup.add(box);
+
+    const rMat = new THREE.MeshStandardMaterial({ color: gp.rib, metalness: 0.65, roughness: 0.25 });
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.02, bh + 0.02, 0.055), rMat);
+    const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.055, bh + 0.02, bw + 0.02), rMat);
+    const bow = new THREE.Mesh(new THREE.TorusKnotGeometry(0.048, 0.014, 16, 4), rMat);
+    bow.position.y = bh * 0.5 + 0.04;
+    gGroup.add(r1, r2, bow);
+
+    const row = Math.floor(i / 3);
+    const col = (i % 3) - 1;
+    gGroup.position.set(col * 0.36 + (row % 2) * 0.08, 0.32 + row * 0.25, 0.9 + (i % 2) * 0.16);
+    gGroup.rotation.y = i * 0.45;
+    sleighBody.add(gGroup);
+  }
+
+  // Dual Brushed-Steel Nitro Tanks & Rear Exhaust Nozzles with flickering thruster cones
+  const nitroGroup = new THREE.Group();
+  nitroGroup.position.set(0, 0.42, 1.7);
+  sleighBody.add(nitroGroup);
+
+  const thrusterCones = [];
+  const thrusterMat = new THREE.MeshBasicMaterial({
+    color: 0x33aaff,
+    transparent: true,
+    opacity: 0.82,
+  });
+
+  for (const side of [-1, 1]) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.68, 14), steelMat);
+    tank.rotation.x = Math.PI / 2;
+    tank.position.set(side * 0.3, 0, -0.04);
+    nitroGroup.add(tank);
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.022, 8, 18), side < 0 ? cyanNeonMat : magentaNeonMat);
+    ring.position.set(side * 0.3, 0, 0.12);
+    nitroGroup.add(ring);
+
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.17, 0.26, 12), steelMat);
+    nozzle.rotation.x = Math.PI / 2;
+    nozzle.position.set(side * 0.3, 0, 0.36);
+    nitroGroup.add(nozzle);
+
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.68, 10), thrusterMat);
+    flame.rotation.x = Math.PI / 2;
+    flame.position.set(side * 0.3, 0, 0.78);
+    nitroGroup.add(flame);
+    thrusterCones.push(flame);
+  }
+
+  // Side Tech Clutter: carbon-fiber armor vents/fins, glowing coolant tubes, gears, dials & backrest LEDs
+  const carbonMat = new THREE.MeshStandardMaterial({ color: 0x141824, roughness: 0.55, metalness: 0.35 });
+  const coolantMat = new THREE.MeshStandardMaterial({
+    color: 0x00d9ff,
+    emissive: 0x00b8ff,
+    emissiveIntensity: 1.15,
+    roughness: 0.2,
+  });
+
+  for (const side of [-1, 1]) {
+    // Angled carbon-fiber side armor fins/vents
+    for (let v = 0; v < 3; v++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.42), carbonMat);
+      fin.position.set(side * 0.87, 0.36, -0.45 + v * 0.48);
+      fin.rotation.y = side * 0.18;
+      fin.rotation.x = -0.15;
+      sleighBody.add(fin);
+    }
+
+    // Exposed glowing coolant tube running from rear nitro tanks along lower flank
+    const coolantCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.45, 0.38, 1.65),
+      new THREE.Vector3(side * 0.88, 0.2, 1.15),
+      new THREE.Vector3(side * 0.9, 0.16, 0.2),
+      new THREE.Vector3(side * 0.86, 0.24, -0.7),
+    ]);
+    const coolantTube = new THREE.Mesh(new THREE.TubeGeometry(coolantCurve, 22, 0.022, 6, false), coolantMat);
+    sleighBody.add(coolantTube);
+
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.85, 8), steelMat);
+    pipe.rotation.x = Math.PI / 2;
+    pipe.position.set(side * 0.86, 0.22, 0.3);
+    sleighBody.add(pipe);
+
+    for (const gz of [-0.25, 0.58]) {
+      const gear = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.032, 6, 10), brassMat);
+      gear.rotation.y = Math.PI / 2;
+      gear.position.set(side * 0.85, 0.38, gz);
+      sleighBody.add(gear);
+    }
+
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.04, 10), cyanNeonMat);
+    dial.rotation.z = Math.PI / 2;
+    dial.position.set(side * 0.84, 0.55, -0.02);
+    sleighBody.add(dial);
+
+    // Subtle vertical LED edge strip tucked into curved backrest
+    const backLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.02, 0.62, 0.02),
+      side < 0 ? cyanNeonMat : magentaNeonMat
+    );
+    backLed.position.set(side * 0.78, 0.78, 1.44);
+    backLed.rotation.x = -0.2;
+    sleighBody.add(backLed);
+  }
+
+  // Small rear radar/antenna fin behind the backrest
+  const radarGroup = new THREE.Group();
+  radarGroup.position.set(-0.56, 1.12, 1.48);
+  sleighBody.add(radarGroup);
+  const radarMast = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.42, 6), steelMat);
+  radarGroup.add(radarMast);
+  const radarFin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.32), carbonMat);
+  radarFin.position.set(0, 0.14, 0.06);
+  radarFin.rotation.x = -0.25;
+  radarGroup.add(radarFin);
+  const radarTip = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), cyanNeonMat);
+  radarTip.position.y = 0.28;
+  radarGroup.add(radarTip);
+
+  // 3 Thin Angled Translucent Cyan Holographic HUD Screens (opacity 0.25)
+  const holoTex = createHoloWindshieldTexture();
+  const holoMat = new THREE.MeshBasicMaterial({
+    map: holoTex,
+    transparent: true,
+    opacity: 0.25,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const wsCenter = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.46), holoMat);
+  wsCenter.position.set(0, 1.15, -1.18);
+  wsCenter.rotation.x = -0.35;
+  sleighBody.add(wsCenter);
+
+  for (const side of [-1, 1]) {
+    const wsWing = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.38), holoMat);
+    wsWing.position.set(side * 0.62, 1.1, -1.04);
+    wsWing.rotation.set(-0.3, -side * 0.45, 0);
+    sleighBody.add(wsWing);
+  }
+
+  // 5. Left-Rail Multi-Stage Sci-Fi Ornament Cannon
+  const cryoCannon = new THREE.Group();
+  cryoCannon.position.set(-1.04, 0.92, -0.35);
+  sleighBody.add(cryoCannon);
+
+  // Chunky angled breech housing at the rear
+  const breech = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.54), steelMat);
+  breech.position.set(0, 0.02, 0.44);
+  breech.rotation.x = 0.08;
+  cryoCannon.add(breech);
+
+  const breechCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.24), carbonMat);
+  breechCap.position.set(0, 0.08, 0.56);
+  cryoCannon.add(breechCap);
+
+  // Main gunmetal barrel
+  const cannonBody = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 1.08, 16), steelMat);
+  cannonBody.rotation.x = Math.PI / 2;
+  cannonBody.position.z = -0.14;
+  cryoCannon.add(cannonBody);
+
+  // 3 staggered cooling-fin collars along the barrel
+  for (let f = 0; f < 3; f++) {
+    const finCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.07, 16), brassMat);
+    finCollar.rotation.x = Math.PI / 2;
+    finCollar.position.z = 0.08 - f * 0.22;
+    cryoCannon.add(finCollar);
+  }
+
+  // Tapered flared muzzle brake with glowing cyan core ring
+  const muzzleBrake = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.14, 0.28, 16), steelMat);
+  muzzleBrake.rotation.x = Math.PI / 2;
+  muzzleBrake.position.z = -0.78;
+  cryoCannon.add(muzzleBrake);
+
+  const cannonMuzzle = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.024, 8, 18), cyanNeonMat);
+  cannonMuzzle.position.z = -0.92;
+  cryoCannon.add(cannonMuzzle);
+
+  // Top mini-rail / sight
+  const miniRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.58), carbonMat);
+  miniRail.position.set(0, 0.22, -0.08);
+  cryoCannon.add(miniRail);
+
+  const sightRing = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.01, 6, 12), cyanNeonMat);
+  sightRing.position.set(0, 0.3, -0.24);
+  cryoCannon.add(sightRing);
+
+  // Angled feed chute
+  const chute = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.45, 10), steelMat);
+  chute.position.set(0.14, -0.18, 0.22);
+  chute.rotation.z = -0.65;
+  cryoCannon.add(chute);
+
+  const ornamentCannonMuzzle = new THREE.Object3D();
+  ornamentCannonMuzzle.position.set(0, 0, -0.98);
+  cryoCannon.add(ornamentCannonMuzzle);
+
+  // 6. Human-Proportioned Santa + J-Hook Candy Cane Bazooka
+  const stripeTex = createPeppermintStripeTexture();
+  const spiralTex = createPeppermintSpiralTexture();
+  const santaObj = createSanta(stripeTex, spiralTex, cyanNeonMat, brassMat, steelMat);
+  santaObj.santa.position.set(0, 0.28, -0.04);
+  sleighBody.add(santaObj.santa);
+  // Keep the procedural character visible until the model is ready. The separately
+  // attached equipment and its animation pivots remain in place after the swap.
+  const proceduralSantaParts = [];
+  let santaShowcaseModel = null;
+  let santaGameModel = null;
+  santaObj.santa.traverse((obj) => {
+    if (obj.isMesh || obj.isLight) proceduralSantaParts.push(obj);
+  });
+  if (!santaModelPromise) {
+    santaModelPromise = new GLTFLoader().loadAsync('/models/santa.glb');
+  }
+  santaModelPromise.then((gltf) => {
+    santaShowcaseModel = createSeatedSanta(gltf.scene, true);
+    santaGameModel = createSeatedSanta(gltf.scene);
+    for (const part of proceduralSantaParts) part.visible = false;
+    santaShowcaseModel.visible = showcaseMode;
+    santaGameModel.visible = !showcaseMode;
+    santaObj.santa.add(santaShowcaseModel, santaGameModel);
+    if (showcaseMode) alignShowcaseGrip();
+  }).catch((error) => {
+    console.warn('Could not load santa.glb; keeping procedural Santa.', error);
+  });
+
+  const dropBayPoint = new THREE.Object3D();
+  dropBayPoint.position.set(0, -0.22, 1.15);
+  sleighBody.add(dropBayPoint);
+
+  // 7. Reindeer Team (2 reindeer side-by-side using detailed src/reindeer.js module; right = Rudolph)
+  const reindeerTeam = [
+    { group: createReindeer(false), phase: 0.0 }, // Left
+    { group: createReindeer(true), phase: 1.4 },  // Right (Rudolph)
+  ];
+  const reindeerOffsets = [
+    new THREE.Vector3(-0.82, 0.32, -3.85),
+    new THREE.Vector3(0.82, 0.32, -3.85),
+  ];
+
+  reindeerTeam.forEach((r, idx) => {
+    r.group.position.copy(reindeerOffsets[idx]);
+    rig.add(r.group);
+  });
+
+  // Taut neon reins connecting Santa's hand/front rail directly to both reindeer collar D-rings
+  const reinMat = new THREE.MeshStandardMaterial({
+    color: 0x3b251e,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 0.35,
+    roughness: 0.5,
+  });
+  for (const side of [-1, 1]) {
+    const reinCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.34, 0.84, -0.46),
+      new THREE.Vector3(side * 0.56, 0.72, -1.75),
+      new THREE.Vector3(side * 1.05, 0.465, -5.0),
+    ]);
+    const reinMesh = new THREE.Mesh(new THREE.TubeGeometry(reinCurve, 20, 0.013, 5, false), reinMat);
+    rig.add(reinMesh);
+  }
+
+  let animTime = 0;
+  let bazookaRecoil = 0;
+  let currentBank = 0;
+  let currentPitch = 0;
+  let showcaseMode = true;
+
+  function alignShowcaseGrip() {
+    const grip = santaShowcaseModel?.userData.gripPoint;
+    if (!grip) return;
+    const contact = new THREE.Vector3(0, 0, -0.18).applyQuaternion(santaObj.bazookaGroup.quaternion);
+    santaObj.bazookaGroup.position.copy(grip).add(santaObj.santa.position).sub(contact);
+  }
+
+  function setShowcaseMode(isShowcase) {
+    showcaseMode = !!isShowcase;
+    santaObj.santa.position.z = showcaseMode ? 0.14 : -0.04;
+    if (santaShowcaseModel && santaGameModel) {
+      santaShowcaseModel.visible = showcaseMode;
+      santaGameModel.visible = !showcaseMode;
+    }
+    if (showcaseMode) {
+      // Home Screen: leaning slightly back, legs extended/propped on front curled hood,
+      // left hand gripping reins, right arm bent up holding oversized Candy Cane Bazooka on shoulder
+      santaObj.upperBody.rotation.set(0.28, 0, 0);
+
+      // Left arm reaching forward gripping reins
+      santaObj.leftShoulder.rotation.set(0.82, 0.0, -0.14);
+      santaObj.leftElbow.rotation.set(0.62, 0.0, 0.12);
+
+      // Right arm bent up holding/resting bazooka over shoulder
+      santaObj.rightShoulder.rotation.set(1.22, 0.0, 0.18);
+      santaObj.rightElbow.rotation.set(1.18, 0.0, -0.08);
+
+      // Legs extended forward and propped up on curled front hood
+      santaObj.legsGroup.position.set(0, 0.14, 0.04);
+      santaObj.legPivots.forEach(({ hip, knee, side }) => {
+        hip.rotation.set(0.32, -side * 0.08, 0);
+        knee.rotation.set(-0.08, 0, 0);
+      });
+
+      sleighBody.add(santaObj.bazookaGroup);
+      santaObj.bazookaGroup.position.set(0.72, 1.27, 0.05);
+      santaObj.bazookaGroup.rotation.set(0.16, -0.12, -0.12);
+      alignShowcaseGrip();
+    } else {
+      // Gameplay: seated upright leaning slightly forward, boots planted inside sleigh, gripping reins
+      santaObj.upperBody.rotation.set(-0.1, 0, 0);
+
+      santaObj.leftShoulder.rotation.set(0.95, 0.0, -0.1);
+      santaObj.leftElbow.rotation.set(0.55, 0.0, 0.08);
+
+      santaObj.rightShoulder.rotation.set(0.95, 0.0, 0.1);
+      santaObj.rightElbow.rotation.set(0.55, 0.0, -0.08);
+
+      santaObj.legsGroup.position.set(0, 0.12, 0.08);
+      santaObj.legPivots.forEach(({ hip, knee, side }) => {
+        hip.rotation.set(-0.18, -side * 0.06, 0);
+        knee.rotation.set(-0.88, 0, 0);
+      });
+
+      sleighBody.add(santaObj.bazookaGroup);
+      santaObj.bazookaGroup.position.set(1.04, 0.94, -0.25);
+      santaObj.bazookaGroup.rotation.set(0, 0, 0);
+    }
+  }
+
+  root.userData.setShowcasePose = setShowcaseMode;
+  setShowcaseMode(true);
+
+  function triggerBazookaRecoil() {
+    bazookaRecoil = 0.24;
+  }
+
+  function update(dt, steerX, steerY, speedFactor = 1) {
+    animTime += dt * (0.95 + speedFactor * 0.25);
+
+    const targetBank = -steerX * 0.24;
+    const targetPitch = steerY * 0.24;
+    currentBank = THREE.MathUtils.lerp(currentBank, targetBank, 1 - Math.exp(-8 * dt));
+    currentPitch = THREE.MathUtils.lerp(currentPitch, targetPitch, 1 - Math.exp(-8 * dt));
+
+    rig.rotation.z = currentBank;
+    rig.rotation.x = currentPitch;
+    rig.position.x = showcaseMode ? 0 : -currentBank * 0.28;
+    rig.position.y = showcaseMode ? 0 : Math.sin(animTime * 4.2) * 0.08;
+
+    for (const cone of thrusterCones) {
+      const f = 0.75 + Math.random() * 0.55;
+      cone.scale.set(0.9 + Math.random() * 0.2, f, 0.9 + Math.random() * 0.2);
+    }
+
+    bazookaRecoil = THREE.MathUtils.lerp(bazookaRecoil, 0, 1 - Math.exp(-16 * dt));
+    if (!showcaseMode) {
+      santaObj.bazookaGroup.position.z = -0.25 + bazookaRecoil;
+      santaObj.bazookaGroup.rotation.y = -steerX * 0.08;
+      santaObj.bazookaGroup.rotation.x = steerY * 0.08;
+      santaObj.upperBody.rotation.z = -steerX * 0.12;
+    } else {
+      santaObj.upperBody.rotation.z = 0;
+    }
+
+    reindeerTeam.forEach((r, idx) => {
+      if (!showcaseMode) {
+        updateReindeer(r.group, animTime, r.phase);
+      } else if (r.group.userData.glbAnim) {
+        r.group.userData.glbAnim.deer.position.y = 0;
+        r.group.userData.glbAnim.deer.rotation.x = 0;
+      }
+      r.group.position.y = reindeerOffsets[idx].y;
+      r.group.rotation.z = currentBank * 0.75;
+      r.group.rotation.y = -steerX * 0.18;
+      r.group.rotation.x = currentPitch * 0.7;
+    });
+  }
+
+  return {
+    root,
+    rig,
+    update,
+    setShowcaseMode,
+    triggerBazookaRecoil,
+    getBazookaMuzzleWorldPos(out = new THREE.Vector3()) {
+      root.updateMatrixWorld(true);
+      return santaObj.muzzlePoint.getWorldPosition(out);
+    },
+    getOrnamentCannonWorldPos(out = new THREE.Vector3()) {
+      root.updateMatrixWorld(true);
+      return ornamentCannonMuzzle.getWorldPosition(out);
+    },
+    getDropBayWorldPos(out = new THREE.Vector3()) {
+      root.updateMatrixWorld(true);
+      return dropBayPoint.getWorldPosition(out);
+    },
+  };
+}

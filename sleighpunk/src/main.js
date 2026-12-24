@@ -1,0 +1,561 @@
+import './style.css';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+import { audio } from './audio.js';
+import { createSleigh } from './sleigh.js';
+import { createWorld } from './world.js';
+import { createEnemies } from './enemies.js';
+import { createWeapons } from './weapons.js';
+
+const BEST_EASY_KEY = 'sleighpunk_best_easy';
+const BEST_HARD_KEY = 'sleighpunk_best_hard';
+
+// --- DOM Elements ---
+const canvas = document.getElementById('game-canvas');
+const hudEl = document.getElementById('hud');
+const startScreen = document.getElementById('start-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+const startBtn = document.getElementById('start-btn');
+const restartBtn = document.getElementById('restart-btn');
+const menuBtn = document.getElementById('menu-btn');
+const muteBtn = document.getElementById('mute-btn');
+
+const modeEasyBtn = document.getElementById('mode-easy');
+const modeHardBtn = document.getElementById('mode-hard');
+const bestEasyEl = document.getElementById('best-easy-readout');
+const bestHardEl = document.getElementById('best-hard-readout');
+
+const audioToggleBtn = document.getElementById('audio-toggle-btn');
+const audioPanel = document.getElementById('audio-panel');
+const masterVolInput = document.getElementById('master-vol');
+const masterValEl = document.getElementById('master-val');
+const sfxVolInput = document.getElementById('sfx-vol');
+const sfxValEl = document.getElementById('sfx-val');
+const musicToggleBtn = document.getElementById('music-toggle');
+
+const scoreVal = document.getElementById('score-val');
+const comboVal = document.getElementById('combo-val');
+const giftsVal = document.getElementById('gifts-val');
+const shieldFill = document.getElementById('shield-fill');
+const distVal = document.getElementById('dist-val');
+const calloutEl = document.getElementById('callout');
+
+const cdBazooka = document.getElementById('cd-bazooka');
+const cdCryo = document.getElementById('cd-cryo');
+const cdGift = document.getElementById('cd-gift');
+
+const finalScoreEl = document.getElementById('final-score');
+const finalGiftsEl = document.getElementById('final-gifts');
+const finalDronesEl = document.getElementById('final-drones');
+
+function updateHighScoreUI() {
+  const bestEasy = Number(localStorage.getItem(BEST_EASY_KEY) || 0);
+  const bestHard = Number(localStorage.getItem(BEST_HARD_KEY) || 0);
+  bestEasyEl.textContent = `BEST EASY // ${String(bestEasy).padStart(5, '0')}`;
+  bestHardEl.textContent = `BEST HARD // ${String(bestHard).padStart(5, '0')}`;
+}
+updateHighScoreUI();
+
+// --- Three.js Renderer & Postprocessing ---
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 260);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.27,  // strength
+  0.25,  // radius
+  0.85   // threshold
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+// --- Game Objects ---
+const world = createWorld(scene);
+const enemies = createEnemies(scene);
+const sleigh = createSleigh();
+
+// --- Showcase Turntable Platform ---
+function createTurntableGridTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#0e1322';
+  ctx.fillRect(0, 0, 512, 512);
+
+  ctx.strokeStyle = 'rgba(0, 225, 255, 0.18)';
+  ctx.lineWidth = 2;
+  for (let r = 48; r <= 240; r += 48) {
+    ctx.beginPath();
+    ctx.arc(256, 256, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let a = 0; a < 8; a++) {
+    const rad = (a / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(256, 256);
+    ctx.lineTo(256 + Math.cos(rad) * 250, 256 + Math.sin(rad) * 250);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const SHOWCASE_TURNTABLE_X = 3.55;
+const SHOWCASE_TURNTABLE_Y = 0.15;
+const SHOWCASE_TURNTABLE_Z = 0.15;
+const SHOWCASE_TURNTABLE_TILT = 0.22; // ~12.6 deg tilted toward the screen
+const SHOWCASE_SLEIGH_Y = 0.86;
+const SHOWCASE_SLEIGH_SCALE = 1.03;
+
+const turntable = new THREE.Group();
+turntable.position.set(SHOWCASE_TURNTABLE_X, SHOWCASE_TURNTABLE_Y, SHOWCASE_TURNTABLE_Z);
+turntable.rotation.x = SHOWCASE_TURNTABLE_TILT;
+scene.add(turntable);
+
+const platformMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(4.3, 4.42, 0.32, 48),
+  [
+    new THREE.MeshStandardMaterial({ color: 0x0e1322, roughness: 0.4, metalness: 0.8 }),
+    new THREE.MeshStandardMaterial({ map: createTurntableGridTexture(), roughness: 0.45, metalness: 0.6 }),
+    new THREE.MeshStandardMaterial({ color: 0x090c18, roughness: 0.7 }),
+  ]
+);
+turntable.add(platformMesh);
+
+const turntableRing = new THREE.Mesh(
+  new THREE.TorusGeometry(4.3, 0.045, 8, 64),
+  new THREE.MeshStandardMaterial({
+    color: 0x00e1ff,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 1.12,
+  })
+);
+turntableRing.rotation.x = Math.PI / 2;
+turntableRing.position.y = 0.165;
+turntable.add(turntableRing);
+
+// 3-Point Studio Lighting (ONLY visible during landing page showcase)
+const showcaseLights = new THREE.Group();
+scene.add(showcaseLights);
+
+// Warm key SpotLight from front-upper-right (intensity: 3.5, decay: 0 for crisp r188 illumination)
+const keySpot = new THREE.SpotLight(0xffe2be, 3.5, 40, Math.PI / 3.6, 0.42, 0);
+keySpot.position.set(7.5, 7.2, 6.2);
+keySpot.target = turntable;
+showcaseLights.add(keySpot);
+
+// Cool cyan rim DirectionalLight from behind-left to outline antlers, bazooka, and runners
+const rimLight = new THREE.DirectionalLight(0x4de8ff, 1.85);
+rimLight.position.set(-7.5, 5.2, -9.5);
+rimLight.target = turntable;
+showcaseLights.add(rimLight);
+
+// Soft deep-blue HemisphereLight (0.7) for crisp mahogany, brass, and fur fill
+const showcaseHemi = new THREE.HemisphereLight(0x284e94, 0x0a0e1e, 0.7);
+showcaseLights.add(showcaseHemi);
+
+function enterShowcase() {
+  turntable.visible = true;
+  showcaseLights.visible = true;
+  turntable.position.set(SHOWCASE_TURNTABLE_X, SHOWCASE_TURNTABLE_Y, SHOWCASE_TURNTABLE_Z);
+  turntable.rotation.set(SHOWCASE_TURNTABLE_TILT, 0.65, 0);
+  turntable.add(sleigh.root);
+  sleigh.root.scale.setScalar(SHOWCASE_SLEIGH_SCALE);
+  sleigh.root.position.set(0, SHOWCASE_SLEIGH_Y, 0.95);
+  sleigh.root.rotation.set(0, 0, 0);
+  sleigh.rig.position.y = 0;
+  sleigh.setShowcaseMode(true);
+}
+enterShowcase();
+
+// --- Game State ---
+const state = {
+  running: false,
+  difficulty: 'easy',
+  score: 0,
+  combo: 1.0,
+  comboTimer: 0,
+  giftsDelivered: 0,
+  dronesCleared: 0,
+  shield: 100,
+  distance: 0,
+  elapsed: 0,
+  invulnTimer: 0,
+  shake: 0,
+  sleighPos: new THREE.Vector3(0, 1.5, 0),
+  sleighVel: new THREE.Vector2(0, 0),
+};
+
+let calloutTimeout = null;
+function showCallout(text, colorClass = 'green') {
+  calloutEl.textContent = text;
+  calloutEl.className = `callout show ${colorClass}`;
+  clearTimeout(calloutTimeout);
+  calloutTimeout = setTimeout(() => {
+    calloutEl.classList.remove('show');
+  }, 1100);
+}
+
+const weapons = createWeapons(scene, world, enemies, sleigh, {
+  onFireBazooka: () => {
+    audio.pew();
+    cameraKick = 1;
+  },
+  onTossCryo: () => {},
+  onCryoExplode: (frozenCount) => {
+    audio.cryo();
+    state.shake = Math.max(state.shake, 0.22);
+    if (frozenCount > 0) {
+      const pts = frozenCount * 75;
+      addScore(pts);
+      showCallout(`CRYO FREEZE x${frozenCount} +${pts}`, 'cyan');
+    }
+  },
+  onDropGift: () => {},
+  onDroneDestroyed: (wasFrozen) => {
+    audio.boom();
+    state.dronesCleared++;
+    const pts = Math.round((wasFrozen ? 150 : 100) * state.combo);
+    addScore(pts);
+  },
+  onGiftDelivered: (isLowAltitude) => {
+    audio.gift();
+    state.giftsDelivered++;
+    const lowMult = isLowAltitude ? 1.5 : 1.0;
+    const pts = Math.round(250 * state.combo * lowMult);
+    addScore(pts);
+    showCallout(
+      isLowAltitude ? `LOW-ALT GIFT x1.5 +${pts}` : `GIFT DELIVERED +${pts}`,
+      'green'
+    );
+  },
+});
+
+function addScore(pts) {
+  state.score += pts;
+  state.combo = Math.min(5.0, +(state.combo + 0.2).toFixed(1));
+  state.comboTimer = 4.5;
+}
+
+// --- Mode Selector ---
+function setDifficulty(mode) {
+  state.difficulty = mode;
+  modeEasyBtn.classList.toggle('active', mode === 'easy');
+  modeHardBtn.classList.toggle('active', mode === 'hard');
+}
+modeEasyBtn.addEventListener('click', () => setDifficulty('easy'));
+modeHardBtn.addEventListener('click', () => setDifficulty('hard'));
+
+// --- Audio UI Bindings ---
+audioToggleBtn.addEventListener('click', () => {
+  audio.init();
+  audioPanel.classList.toggle('hidden');
+});
+
+masterVolInput.addEventListener('input', (e) => {
+  audio.init();
+  const val = Number(e.target.value);
+  masterValEl.textContent = `${val}%`;
+  audio.setMasterVolume(val / 100);
+});
+
+sfxVolInput.addEventListener('input', (e) => {
+  audio.init();
+  const val = Number(e.target.value);
+  sfxValEl.textContent = `${val}%`;
+  audio.setSfxVolume(val / 100);
+});
+
+musicToggleBtn.addEventListener('click', () => {
+  audio.init();
+  const next = !audio.musicEnabled;
+  audio.setMusicEnabled(next);
+  musicToggleBtn.textContent = next ? 'ON' : 'OFF';
+  musicToggleBtn.classList.toggle('active', next);
+});
+
+let hudMuted = false;
+muteBtn.addEventListener('click', () => {
+  audio.init();
+  hudMuted = !hudMuted;
+  audio.setMasterVolume(hudMuted ? 0 : Number(masterVolInput.value) / 100);
+  muteBtn.textContent = hudMuted ? 'AUDIO: OFF' : 'AUDIO: ON';
+});
+
+// --- Input ---
+const keys = new Set();
+let mouseLeftDown = false;
+let keyboardFireCooldown = 0;
+let cameraRoll = 0;
+let cameraKick = 0;
+
+window.addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (!state.running) return;
+  if (e.code === 'KeyF' && e.repeat) return;
+  if (e.code === 'KeyQ') {
+    weapons.tossCryoGrenade();
+  } else if (e.code === 'Space') {
+    e.preventDefault();
+    weapons.dropGift();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+});
+
+window.addEventListener('blur', () => {
+  keys.clear();
+  mouseLeftDown = false;
+  keyboardFireCooldown = 0;
+});
+
+canvas.addEventListener('mousedown', (e) => {
+  if (!state.running) return;
+  audio.init();
+  if (e.button === 0) {
+    mouseLeftDown = true;
+    weapons.fireBazooka();
+  } else if (e.button === 2) {
+    weapons.tossCryoGrenade();
+  }
+});
+
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouseLeftDown = false;
+});
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// --- Showcase Turntable Click & Drag Rotation ---
+let isDraggingTurntable = false;
+let lastPointerX = 0;
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (state.running || !turntable.visible || e.button !== 0) return;
+  isDraggingTurntable = true;
+  lastPointerX = e.clientX;
+  canvas.style.cursor = 'grabbing';
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!isDraggingTurntable || state.running || !turntable.visible) return;
+  const deltaX = e.clientX - lastPointerX;
+  lastPointerX = e.clientX;
+  turntable.rotation.y += deltaX * 0.01;
+});
+
+function endTurntableDrag() {
+  if (!isDraggingTurntable) return;
+  isDraggingTurntable = false;
+  canvas.style.cursor = '';
+}
+window.addEventListener('pointerup', endTurntableDrag);
+window.addEventListener('pointercancel', endTurntableDrag);
+
+function startGame() {
+  isDraggingTurntable = false;
+  canvas.style.cursor = '';
+  audio.init();
+  state.running = true;
+  state.score = 0;
+  state.combo = 1.0;
+  state.comboTimer = 0;
+  state.giftsDelivered = 0;
+  state.dronesCleared = 0;
+  state.shield = 100;
+  state.distance = 0;
+  state.elapsed = 0;
+  state.invulnTimer = 0;
+  state.shake = 0;
+  state.sleighPos.set(0, 1.5, 0);
+  state.sleighVel.set(0, 0);
+
+  // Transition sleigh from turntable to gameplay world
+  turntable.visible = false;
+  showcaseLights.visible = false;
+  scene.add(sleigh.root);
+  sleigh.root.scale.setScalar(1);
+  sleigh.root.rotation.set(0, 0, 0);
+  sleigh.root.position.copy(state.sleighPos);
+  sleigh.setShowcaseMode(false);
+
+  world.reset();
+  enemies.reset();
+  weapons.reset();
+
+  startScreen.classList.add('hidden');
+  gameoverScreen.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+}
+
+function triggerGameOver() {
+  state.running = false;
+  mouseLeftDown = false;
+
+  const key = state.difficulty === 'hard' ? BEST_HARD_KEY : BEST_EASY_KEY;
+  const prevBest = Number(localStorage.getItem(key) || 0);
+  if (state.score > prevBest) {
+    localStorage.setItem(key, String(state.score));
+  }
+  updateHighScoreUI();
+
+  hudEl.classList.add('hidden');
+  gameoverScreen.classList.remove('hidden');
+
+  finalScoreEl.textContent = state.score.toLocaleString();
+  finalGiftsEl.textContent = state.giftsDelivered;
+  finalDronesEl.textContent = state.dronesCleared;
+}
+
+function returnToMenu() {
+  gameoverScreen.classList.add('hidden');
+  hudEl.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+  world.reset();
+  enemies.reset();
+  weapons.reset();
+  enterShowcase();
+}
+
+startBtn.addEventListener('click', startGame);
+restartBtn.addEventListener('click', startGame);
+menuBtn.addEventListener('click', returnToMenu);
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloomPass.setSize(w, h);
+});
+
+// --- Main Loop ---
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (state.running) {
+    state.elapsed += dt;
+    const speedMult = state.difficulty === 'hard' ? 1.4 : 0.8;
+    const forwardSpeed = (32 + Math.min(20, state.elapsed * 0.22)) * speedMult;
+    state.distance += forwardSpeed * dt;
+
+    let inputX = 0;
+    let inputY = 0;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) inputX -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) inputX += 1;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) inputY += 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) inputY -= 1;
+
+    const targetVx = inputX * 16;
+    const targetVy = inputY * 11;
+    state.sleighVel.x = THREE.MathUtils.lerp(state.sleighVel.x, targetVx, 1 - Math.exp(-10 * dt));
+    state.sleighVel.y = THREE.MathUtils.lerp(state.sleighVel.y, targetVy, 1 - Math.exp(-10 * dt));
+
+    state.sleighPos.x = THREE.MathUtils.clamp(state.sleighPos.x + state.sleighVel.x * dt, -11.5, 11.5);
+    state.sleighPos.y = THREE.MathUtils.clamp(state.sleighPos.y + state.sleighVel.y * dt, -5.0, 9.5);
+
+    sleigh.root.position.copy(state.sleighPos);
+    sleigh.update(dt, state.sleighVel.x / 16, state.sleighVel.y / 11, forwardSpeed / 32);
+
+    keyboardFireCooldown = Math.max(0, keyboardFireCooldown - dt);
+    if (keys.has('KeyF') && keyboardFireCooldown === 0) {
+      if (weapons.fireBazooka()) keyboardFireCooldown = 0.3;
+    }
+    if (mouseLeftDown) {
+      weapons.fireBazooka();
+    }
+
+    world.update(dt, forwardSpeed, state.elapsed);
+    enemies.update(dt, forwardSpeed, state.elapsed, state.sleighPos, state.difficulty);
+    weapons.update(dt, forwardSpeed, state.difficulty);
+
+    if (state.comboTimer > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) state.combo = 1.0;
+    }
+
+    if (state.invulnTimer > 0) {
+      state.invulnTimer -= dt;
+      sleigh.rig.visible = Math.floor(state.invulnTimer * 18) % 2 === 0;
+    } else {
+      sleigh.rig.visible = true;
+      if (enemies.checkPlayerCollision(state.sleighPos)) {
+        audio.hit();
+        state.shield = Math.max(0, state.shield - 25);
+        state.combo = 1.0;
+        state.invulnTimer = 1.1;
+        state.shake = 0.45;
+        showCallout('SHIELD HIT -25%', 'magenta');
+        if (state.shield <= 0) {
+          triggerGameOver();
+        }
+      }
+    }
+
+    scoreVal.textContent = state.score.toLocaleString();
+    comboVal.textContent = `x${state.combo.toFixed(1)} STREAK`;
+    giftsVal.textContent = state.giftsDelivered;
+    shieldFill.style.width = `${state.shield}%`;
+    distVal.textContent = `${Math.floor(state.distance)} m`;
+
+    const cds = weapons.getCooldownRatios();
+    cdBazooka.style.width = `${Math.min(1, cds.bazooka) * 100}%`;
+    cdCryo.style.width = `${Math.min(1, cds.cryo) * 100}%`;
+    cdGift.style.width = `${Math.min(1, cds.gift) * 100}%`;
+
+    state.shake = Math.max(0, state.shake - dt * 1.4);
+    const shakeX = (Math.random() - 0.5) * state.shake;
+    const shakeY = (Math.random() - 0.5) * state.shake;
+
+    cameraKick = Math.max(0, cameraKick - dt * 5);
+    cameraRoll = THREE.MathUtils.lerp(cameraRoll, -state.sleighVel.x * 0.0025, 1 - Math.exp(-5 * dt));
+    camera.position.x = THREE.MathUtils.lerp(camera.position.x, state.sleighPos.x * 0.65 - state.sleighVel.x * 0.025, 1 - Math.exp(-6 * dt)) + shakeX;
+    camera.position.y = THREE.MathUtils.lerp(camera.position.y, state.sleighPos.y * 0.65 + 3.5 + cameraKick * 0.12, 1 - Math.exp(-6 * dt)) + shakeY;
+    camera.position.z = THREE.MathUtils.lerp(camera.position.z, 10.2 + cameraKick * 0.18, 1 - Math.exp(-6 * dt));
+    camera.lookAt(state.sleighPos.x * 0.45, state.sleighPos.y * 0.5 + 0.5, -18);
+    camera.rotateZ(cameraRoll);
+  } else {
+    // Home Screen: Keep camera & skyline still, auto-spin unless user is dragging
+    turntable.rotation.x = SHOWCASE_TURNTABLE_TILT;
+    if (!isDraggingTurntable) {
+      turntable.rotation.y += dt * 0.45;
+    }
+    turntable.position.set(SHOWCASE_TURNTABLE_X, SHOWCASE_TURNTABLE_Y, SHOWCASE_TURNTABLE_Z);
+    sleigh.update(dt, 0, 0, 0.5);
+    sleigh.rig.position.y = 0;
+    sleigh.root.position.y = SHOWCASE_SLEIGH_Y;
+    world.update(dt, 0, clock.elapsedTime);
+
+    camera.position.set(-0.25, 2.75, 5.95);
+    camera.lookAt(1.05, 1.35, SHOWCASE_TURNTABLE_Z);
+  }
+
+  composer.render();
+}
+
+animate();
