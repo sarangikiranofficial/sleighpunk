@@ -710,12 +710,130 @@ function createSanta(stripeTex, spiralTex, cyanNeonMat, brassMat, steelMat) {
   endCap.position.copy(jHookCurve.getPoint(0));
   bazookaGroup.add(endCap);
 
+  // Subtle sleek micro neon materials for bazooka cables & core (low-to-mid glow)
+  const cableCyanMat = new THREE.MeshStandardMaterial({
+    color: 0x00e1ff,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 1.1,
+    roughness: 0.25,
+  });
+  const cableScarletMat = new THREE.MeshStandardMaterial({
+    color: 0xff2a4b,
+    emissive: 0xff2a4b,
+    emissiveIntensity: 1.05,
+    roughness: 0.25,
+  });
+  const capGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x6ef0ff,
+    emissive: 0x00d9ff,
+    emissiveIntensity: 0.75,
+    transparent: true,
+    opacity: 0.52,
+    roughness: 0.1,
+  });
+  const capCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xdffcff,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 1.5,
+    roughness: 0.15,
+  });
 
-  // Brass reinforcement clamps
-  for (const cz of [-0.65, -0.15, 0.32]) {
-    const clamp = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.026, 8, 18), brassMat);
-    clamp.position.set(0, 0.01, cz);
-    bazookaGroup.add(clamp);
+  // Layered brass & dark-steel clamping collars with tiny brass bolts
+  for (const cz of [-0.72, -0.44, -0.14, 0.22, 0.44]) {
+    const steelCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.178, 0.178, 0.065, 18), steelMat);
+    steelCollar.rotation.x = Math.PI / 2;
+    steelCollar.position.set(0, 0.01, cz);
+    bazookaGroup.add(steelCollar);
+
+    const brassBand = new THREE.Mesh(new THREE.TorusGeometry(0.178, 0.02, 8, 18), brassMat);
+    brassBand.position.set(0, 0.01, cz);
+    bazookaGroup.add(brassBand);
+
+    // Tiny bolts around each collar
+    for (let b = 0; b < 4; b++) {
+      const ba = (b / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.026, 6), brassMat);
+      bolt.position.set(Math.cos(ba) * 0.188, 0.01 + Math.sin(ba) * 0.188, cz);
+      bolt.rotation.z = ba - Math.PI / 2;
+      bazookaGroup.add(bolt);
+    }
+  }
+
+  // Heat-sink cooling fins along mid-barrel
+  for (let i = 0; i < 6; i++) {
+    const fz = -0.26 - i * 0.068;
+    const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.022, 16), steelMat);
+    fin.rotation.x = Math.PI / 2;
+    fin.position.set(0, 0.008, fz);
+    bazookaGroup.add(fin);
+  }
+
+  // Compact illuminated side capacitor cell / pressure gauge (right side)
+  const cellGroup = new THREE.Group();
+  cellGroup.position.set(0.21, -0.02, 0.06);
+  bazookaGroup.add(cellGroup);
+
+  const cellMount = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.36), steelMat);
+  cellMount.position.x = -0.04;
+  cellGroup.add(cellMount);
+
+  const cellOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.32, 14), capGlassMat);
+  cellOuter.rotation.x = Math.PI / 2;
+  cellOuter.position.x = 0.02;
+  cellGroup.add(cellOuter);
+
+  const cellCore = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.28, 12), capCoreMat);
+  cellCore.rotation.x = Math.PI / 2;
+  cellCore.position.x = 0.02;
+  cellGroup.add(cellCore);
+
+  for (const ez of [-0.16, 0.16]) {
+    const endRing = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.045, 14), brassMat);
+    endRing.rotation.x = Math.PI / 2;
+    endRing.position.set(0.02, 0, ez);
+    cellGroup.add(endRing);
+  }
+
+  // 3 thin curved glowing energy cables wrapping from rear ammo rack/cell to front muzzle collar
+  const cableCurves = [
+    {
+      mat: cableCyanMat,
+      r: 0.015,
+      pts: [
+        new THREE.Vector3(-0.16, -0.04, 0.56),
+        new THREE.Vector3(-0.22, 0.08, 0.22),
+        new THREE.Vector3(-0.21, 0.12, -0.25),
+        new THREE.Vector3(-0.19, 0.06, -0.72),
+        new THREE.Vector3(-0.16, 0.0, -0.96),
+      ],
+    },
+    {
+      mat: cableScarletMat,
+      r: 0.014,
+      pts: [
+        new THREE.Vector3(0.22, -0.02, 0.24),
+        new THREE.Vector3(0.22, 0.12, -0.08),
+        new THREE.Vector3(0.2, 0.15, -0.46),
+        new THREE.Vector3(0.18, 0.06, -0.78),
+        new THREE.Vector3(0.17, 0.0, -0.96),
+      ],
+    },
+    {
+      mat: cableCyanMat,
+      r: 0.012,
+      pts: [
+        new THREE.Vector3(-0.18, -0.14, 0.36),
+        new THREE.Vector3(-0.15, -0.2, 0.02),
+        new THREE.Vector3(-0.08, -0.22, -0.38),
+        new THREE.Vector3(0.0, -0.19, -0.72),
+        new THREE.Vector3(0.0, -0.17, -0.95),
+      ],
+    },
+  ];
+  for (const cc of cableCurves) {
+    const curve = new THREE.CatmullRomCurve3(cc.pts);
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 26, cc.r, 6, false), cc.mat);
+    bazookaGroup.add(cable);
   }
 
   // Flared brass muzzle bell + cyan neon sight ring
@@ -874,15 +992,187 @@ export function createSleigh() {
   rearWall.rotation.x = -0.2;
   sleighBody.add(rearWall);
 
-  // Tufted Red Velvet Seat & Backrest Cushions
-  const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.24, 0.98), velvetMat);
-  seatCushion.position.set(0, 0.26, -0.02);
-  sleighBody.add(seatCushion);
+  // Sculpted, Bolstered Tufted Red Velvet Seat & Backrest Cushions
+  const trimSeamMat = new THREE.MeshStandardMaterial({
+    color: 0x3b0c14,
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+  const rivetMat = new THREE.MeshStandardMaterial({
+    color: 0xdcb04c,
+    metalness: 0.92,
+    roughness: 0.2,
+  });
+  const microCyanMat = new THREE.MeshStandardMaterial({
+    color: 0x00e1ff,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 0.95,
+    roughness: 0.2,
+  });
+  const microScarletMat = new THREE.MeshStandardMaterial({
+    color: 0xff2a4b,
+    emissive: 0xff2a4b,
+    emissiveIntensity: 0.95,
+    roughness: 0.2,
+  });
 
-  const backCushion = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.72, 0.22), velvetMat);
-  backCushion.position.set(0, 0.62, 0.48);
-  backCushion.rotation.x = -0.24;
-  sleighBody.add(backCushion);
+  // Rounded pillowed seat base
+  const seatGroup = new THREE.Group();
+  seatGroup.position.set(0, 0.26, -0.02);
+  sleighBody.add(seatGroup);
+
+  const seatShape = new THREE.Shape();
+  seatShape.moveTo(-0.56, -0.44);
+  seatShape.lineTo(0.56, -0.44);
+  seatShape.quadraticCurveTo(0.68, -0.44, 0.68, -0.32);
+  seatShape.lineTo(0.68, 0.34);
+  seatShape.quadraticCurveTo(0.68, 0.46, 0.56, 0.46);
+  seatShape.lineTo(-0.56, 0.46);
+  seatShape.quadraticCurveTo(-0.68, 0.46, -0.68, 0.34);
+  seatShape.lineTo(-0.68, -0.32);
+  seatShape.quadraticCurveTo(-0.68, -0.44, -0.56, -0.44);
+
+  const seatGeo = new THREE.ExtrudeGeometry(seatShape, {
+    depth: 0.14,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 4,
+  });
+  seatGeo.rotateX(Math.PI / 2);
+  const seatCushion = new THREE.Mesh(seatGeo, velvetMat);
+  seatCushion.position.y = 0.08;
+  seatGroup.add(seatCushion);
+
+  // Raised curved side bolsters + front knee bolster
+  for (const side of [-1, 1]) {
+    const bolster = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.72, 8, 12), velvetMat);
+    bolster.rotation.x = Math.PI / 2;
+    bolster.position.set(side * 0.62, 0.06, 0.02);
+    seatGroup.add(bolster);
+
+    // Dark stitched trim piping seam along bolster crest
+    const seam = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.78, 8), trimSeamMat);
+    seam.rotation.x = Math.PI / 2;
+    seam.position.set(side * 0.53, 0.14, 0.02);
+    seatGroup.add(seam);
+  }
+  const frontRoll = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 1.12, 8, 12), velvetMat);
+  frontRoll.rotation.z = Math.PI / 2;
+  frontRoll.position.set(0, 0.05, -0.44);
+  seatGroup.add(frontRoll);
+
+  // Sculpted Backrest with dark stitched ribs, tufted headrest bolster, and brass rivets
+  const backGroup = new THREE.Group();
+  backGroup.position.set(0, 0.62, 0.48);
+  backGroup.rotation.x = -0.24;
+  sleighBody.add(backGroup);
+
+  const backShape = new THREE.Shape();
+  backShape.moveTo(-0.56, -0.34);
+  backShape.lineTo(0.56, -0.34);
+  backShape.quadraticCurveTo(0.68, -0.34, 0.68, -0.22);
+  backShape.lineTo(0.68, 0.24);
+  backShape.quadraticCurveTo(0.68, 0.36, 0.54, 0.36);
+  backShape.lineTo(-0.54, 0.36);
+  backShape.quadraticCurveTo(-0.68, 0.36, -0.68, 0.24);
+  backShape.lineTo(-0.68, -0.22);
+  backShape.quadraticCurveTo(-0.68, -0.34, -0.56, -0.34);
+
+  const backGeo = new THREE.ExtrudeGeometry(backShape, {
+    depth: 0.12,
+    bevelEnabled: true,
+    bevelThickness: 0.055,
+    bevelSize: 0.045,
+    bevelSegments: 4,
+  });
+  const backCushion = new THREE.Mesh(backGeo, velvetMat);
+  backCushion.position.z = -0.06;
+  backGroup.add(backCushion);
+
+  // Tufted headrest bolster roll across top of backrest
+  const headrest = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 1.14, 10, 14), velvetMat);
+  headrest.rotation.z = Math.PI / 2;
+  headrest.position.set(0, 0.39, -0.02);
+  backGroup.add(headrest);
+
+  // Vertical stitched velvet seam ribs + small brass rivet buttons
+  for (const sx of [-0.42, -0.14, 0.14, 0.42]) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.66, 0.024), trimSeamMat);
+    seam.position.set(sx, 0.0, -0.112);
+    backGroup.add(seam);
+  }
+  for (const ry of [-0.14, 0.14]) {
+    for (const rx of [-0.28, 0, 0.28]) {
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), rivetMat);
+      btn.scale.set(1, 1, 0.55);
+      btn.position.set(rx, ry, -0.118);
+      backGroup.add(btn);
+    }
+  }
+  // Small brass rivets along outer seat frame
+  for (const side of [-1, 1]) {
+    for (const rz of [-0.34, -0.08, 0.18, 0.38]) {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), rivetMat);
+      rivet.position.set(side * 0.72, 0.09, rz);
+      seatGroup.add(rivet);
+    }
+  }
+
+  // Exterior Cyber-Trim on Mahogany Hull: corner brackets, panel seams, chrome handrails, micro neon strips
+  const hullChromeMat = new THREE.MeshStandardMaterial({
+    color: 0xb8c6d8,
+    roughness: 0.18,
+    metalness: 0.94,
+  });
+  for (const side of [-1, 1]) {
+    // Bolted dark-steel & brass corner brackets along lower hull
+    for (const bz of [-1.05, 1.18]) {
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.28), steelMat);
+      bracket.position.set(side * 0.84, 0.14, bz);
+      sleighBody.add(bracket);
+
+      const trimPlate = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.2), brassMat);
+      trimPlate.position.set(side * 0.845, 0.14, bz);
+      sleighBody.add(trimPlate);
+
+      for (const rz of [bz - 0.08, bz + 0.08]) {
+        const bolt = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), rivetMat);
+        bolt.position.set(side * 0.892, 0.2, rz);
+        sleighBody.add(bolt);
+      }
+    }
+
+    // Recessed dark panel seam strip along the hull flank
+    const panelSeam = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.026, 2.1), trimSeamMat);
+    panelSeam.position.set(side * 0.835, 0.34, 0.08);
+    sleighBody.add(panelSeam);
+
+    // Subtle micro neon accent strip tucked along the lower hull rail (low emissive ~0.95)
+    const microStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.018, 0.022, 1.92),
+      side < 0 ? microCyanMat : microScarletMat
+    );
+    microStrip.position.set(side * 0.845, 0.28, 0.08);
+    sleighBody.add(microStrip);
+
+    // Thin chrome handrail curving along the upper flank edge
+    const railCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.89, 0.72, -0.78),
+      new THREE.Vector3(side * 0.91, 0.66, -0.22),
+      new THREE.Vector3(side * 0.91, 0.68, 0.36),
+      new THREE.Vector3(side * 0.89, 0.82, 0.88),
+    ]);
+    const handrail = new THREE.Mesh(new THREE.TubeGeometry(railCurve, 20, 0.014, 6, false), hullChromeMat);
+    sleighBody.add(handrail);
+    for (const st of [0.05, 0.5, 0.95]) {
+      const rp = railCurve.getPoint(st);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.08, 6), brassMat);
+      post.rotation.z = Math.PI / 2;
+      post.position.set(rp.x - side * 0.035, rp.y, rp.z);
+      sleighBody.add(post);
+    }
+  }
 
   // 3. Razor-Sleek Brushed-Chrome Bottom Runners (lower & continuous) + Continuous Solid LED Strips
   const chromeBladeMat = new THREE.MeshStandardMaterial({
@@ -1015,6 +1305,50 @@ export function createSleigh() {
     gGroup.rotation.y = i * 0.45;
     sleighBody.add(gGroup);
   }
+
+  // Rear Deck Tie-Down Straps across the gift rack
+  const strapMat = new THREE.MeshStandardMaterial({ color: 0x1b1820, roughness: 0.7, metalness: 0.25 });
+  for (const sx of [-0.36, 0.36]) {
+    const strapCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx, 0.18, 0.66),
+      new THREE.Vector3(sx, 0.72, 0.88),
+      new THREE.Vector3(sx, 0.74, 1.16),
+      new THREE.Vector3(sx, 0.22, 1.38),
+    ]);
+    const strap = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 18, 0.018, 4, false), strapMat);
+    strap.scale.set(2.2, 0.55, 1);
+    strap.position.x = sx * (1 - 2.2);
+    sleighBody.add(strap);
+
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.032, 0.065), brassMat);
+    buckle.position.set(sx, 0.735, 1.02);
+    sleighBody.add(buckle);
+  }
+
+  // Tiny metallic console box with 3 pin-sized blinking indicator LEDs behind the seat
+  const consoleBox = new THREE.Group();
+  consoleBox.position.set(0.32, 1.06, 1.46);
+  consoleBox.rotation.x = -0.2;
+  sleighBody.add(consoleBox);
+
+  const consoleHull = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.12), steelMat);
+  consoleBox.add(consoleHull);
+
+  const consoleTrim = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.02, 0.13), brassMat);
+  consoleTrim.position.y = 0.055;
+  consoleBox.add(consoleTrim);
+
+  const consoleLedMats = [
+    new THREE.MeshBasicMaterial({ color: 0x00e1ff }),
+    new THREE.MeshBasicMaterial({ color: 0x2dff9a }),
+    new THREE.MeshBasicMaterial({ color: 0xff2a4b }),
+  ];
+  const consoleLeds = consoleLedMats.map((lMat, idx) => {
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.017, 6, 6), lMat);
+    led.position.set(-0.09 + idx * 0.09, 0.0, 0.064);
+    consoleBox.add(led);
+    return { mesh: led, mat: lMat, phase: idx * 2.1 };
+  });
 
   // Dual Brushed-Steel Nitro Tanks & Rear Exhaust Nozzles with flickering thruster cones
   const nitroGroup = new THREE.Group();
@@ -1269,12 +1603,93 @@ export function createSleigh() {
   cannonBody.position.z = -0.14;
   cryoCannon.add(cannonBody);
 
-  // 3 staggered cooling-fin collars along the barrel
+  // 3 staggered cooling-fin collars along the barrel + dark-steel clamping collars & bolts
   for (let f = 0; f < 3; f++) {
-    const finCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.07, 16), brassMat);
+    const fz = 0.08 - f * 0.22;
+    const finCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.055, 16), steelMat);
     finCollar.rotation.x = Math.PI / 2;
-    finCollar.position.z = 0.08 - f * 0.22;
+    finCollar.position.z = fz;
     cryoCannon.add(finCollar);
+
+    const brassTrim = new THREE.Mesh(new THREE.TorusGeometry(0.212, 0.016, 6, 18), brassMat);
+    brassTrim.position.z = fz;
+    cryoCannon.add(brassTrim);
+
+    for (let b = 0; b < 4; b++) {
+      const ba = (b / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.024, 6), brassMat);
+      bolt.position.set(Math.cos(ba) * 0.22, Math.sin(ba) * 0.22, fz);
+      bolt.rotation.z = ba - Math.PI / 2;
+      cryoCannon.add(bolt);
+    }
+  }
+
+  // Extra tighter mid-barrel heat-sink fins
+  for (let h = 0; h < 4; h++) {
+    const hf = new THREE.Mesh(new THREE.CylinderGeometry(0.188, 0.188, 0.018, 16), carbonMat);
+    hf.rotation.x = Math.PI / 2;
+    hf.position.z = -0.02 - h * 0.11;
+    cryoCannon.add(hf);
+  }
+
+  // Compact illuminated side capacitor cell (outer left side of Ornament Cannon)
+  const cryoCellGlass = new THREE.MeshStandardMaterial({
+    color: 0x6ef0ff,
+    emissive: 0x00d9ff,
+    emissiveIntensity: 0.72,
+    transparent: true,
+    opacity: 0.5,
+    roughness: 0.1,
+  });
+  const cryoCellCore = new THREE.MeshStandardMaterial({
+    color: 0xdffcff,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 1.45,
+    roughness: 0.15,
+  });
+  const ccOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.34, 12), cryoCellGlass);
+  ccOuter.rotation.x = Math.PI / 2;
+  ccOuter.position.set(-0.23, 0.0, 0.04);
+  cryoCannon.add(ccOuter);
+
+  const ccCore = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 10), cryoCellCore);
+  ccCore.rotation.x = Math.PI / 2;
+  ccCore.position.set(-0.23, 0.0, 0.04);
+  cryoCannon.add(ccCore);
+
+  for (const ez of [-0.13, 0.21]) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.04, 12), brassMat);
+    cap.rotation.x = Math.PI / 2;
+    cap.position.set(-0.23, 0.0, ez);
+    cryoCannon.add(cap);
+  }
+
+  // 2 thin curved glowing energy cables hugging the Ornament Cannon barrel
+  const cryoCablePts = [
+    {
+      mat: microCyanMat,
+      r: 0.015,
+      pts: [
+        new THREE.Vector3(-0.2, 0.08, 0.42),
+        new THREE.Vector3(-0.25, 0.12, 0.06),
+        new THREE.Vector3(-0.22, 0.14, -0.34),
+        new THREE.Vector3(-0.18, 0.05, -0.74),
+      ],
+    },
+    {
+      mat: microScarletMat,
+      r: 0.013,
+      pts: [
+        new THREE.Vector3(0.18, -0.04, 0.38),
+        new THREE.Vector3(0.22, 0.04, 0.0),
+        new THREE.Vector3(0.2, 0.08, -0.38),
+        new THREE.Vector3(0.16, 0.0, -0.74),
+      ],
+    },
+  ];
+  for (const cc of cryoCablePts) {
+    const curve = new THREE.CatmullRomCurve3(cc.pts);
+    cryoCannon.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 22, cc.r, 6, false), cc.mat));
   }
 
   // Tapered flared muzzle brake with glowing cyan core ring
@@ -1462,6 +1877,12 @@ export function createSleigh() {
     for (const cone of thrusterCones) {
       const f = 0.75 + Math.random() * 0.55;
       cone.scale.set(0.9 + Math.random() * 0.2, f, 0.9 + Math.random() * 0.2);
+    }
+
+    // Subtle blinking indicator LEDs on rear deck console
+    for (const led of consoleLeds) {
+      const on = Math.sin(animTime * 4.5 + led.phase) > -0.15;
+      led.mesh.visible = on;
     }
 
     bazookaRecoil = THREE.MathUtils.lerp(bazookaRecoil, 0, 1 - Math.exp(-16 * dt));

@@ -39,14 +39,27 @@ export function createWeapons(scene, world, enemies, sleigh, callbacks) {
   const discMat = new THREE.MeshStandardMaterial({
     map: peppermintTex,
     emissive: 0xff2244,
-    emissiveIntensity: 0.4,
-    roughness: 0.25,
+    emissiveIntensity: 0.62,
+    roughness: 0.22,
   });
   const discRimMat = new THREE.MeshBasicMaterial({
-    color: 0xff005c,
+    color: 0xff2a55,
+  });
+  const discWhiteRimMat = new THREE.MeshBasicMaterial({
+    color: 0xffeef2,
   });
   const sparkTrailMat = new THREE.MeshBasicMaterial({
     color: 0xffcc66,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const sparkRedTrailMat = new THREE.MeshBasicMaterial({
+    color: 0xff2a55,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const frostTrailMat = new THREE.MeshBasicMaterial({
+    color: 0x8ef7ff,
     transparent: true,
     opacity: 0.85,
   });
@@ -56,20 +69,32 @@ export function createWeapons(scene, world, enemies, sleigh, callbacks) {
     opacity: 0.55,
   });
 
-  // Glossy glass bauble cryo-ornament (low emissive 0.25, no blinding bloom)
+  // Faceted crystalline glass bauble cryo-ornament with bright icy core
   const cryoSphereMat = new THREE.MeshStandardMaterial({
-    color: 0x4de8ff,
-    emissive: 0x0088aa,
-    emissiveIntensity: 0.25,
-    roughness: 0.1,
-    metalness: 0.2,
+    color: 0x5eeeff,
+    emissive: 0x0099cc,
+    emissiveIntensity: 0.42,
+    roughness: 0.08,
+    metalness: 0.25,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.72,
+    flatShading: true,
+  });
+  const cryoCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xe6ffff,
+    emissive: 0x33e6ff,
+    emissiveIntensity: 1.85,
+    roughness: 0.12,
   });
   const cryoCapMat = new THREE.MeshStandardMaterial({
-    color: 0xd4a238,
-    metalness: 0.85,
-    roughness: 0.28,
+    color: 0xe0b245,
+    metalness: 0.88,
+    roughness: 0.22,
+  });
+  const cryoLoopMat = new THREE.MeshStandardMaterial({
+    color: 0xd9e4f0,
+    metalness: 0.92,
+    roughness: 0.18,
   });
 
   const giftBoxMat = new THREE.MeshStandardMaterial({
@@ -143,17 +168,35 @@ export function createWeapons(scene, world, enemies, sleigh, callbacks) {
     sleigh.triggerBazookaRecoil();
 
     const g = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 22), discMat);
-    g.add(disc);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.04, 6, 22), discRimMat);
-    rim.rotation.x = Math.PI / 2;
-    g.add(rim);
+    const spinGroup = new THREE.Group();
 
+    // ~1.6x radius (0.74), ~1.7x thickness (0.24) so it reads boldly in flight
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.24, 28), discMat);
+    spinGroup.add(disc);
+
+    // Glowing red + subtle white rim rings
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.77, 0.055, 8, 28), discRimMat);
+    rim.rotation.x = Math.PI / 2;
+    spinGroup.add(rim);
+
+    const innerRim = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.025, 6, 28), discWhiteRimMat);
+    innerRim.rotation.x = Math.PI / 2;
+    innerRim.position.y = 0.11;
+    spinGroup.add(innerRim);
+
+    const innerRimBottom = innerRim.clone();
+    innerRimBottom.position.y = -0.11;
+    spinGroup.add(innerRimBottom);
+
+    // Slight forward pitch so the spinning red-and-white spiral flashes clearly toward the camera
+    g.rotation.x = 0.28;
+    g.add(spinGroup);
     g.position.copy(tmpPos);
     scene.add(g);
 
     discs.push({
       mesh: g,
+      spinner: spinGroup,
       vel: new THREE.Vector3(0, 0, -95),
       life: 2.2,
     });
@@ -169,11 +212,23 @@ export function createWeapons(scene, world, enemies, sleigh, callbacks) {
     sleigh.getOrnamentCannonWorldPos(tmpPos);
 
     const g = new THREE.Group();
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 14), cryoSphereMat);
+
+    // ~1.5x scale crystalline faceted bauble (0.36 -> 0.54)
+    const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(0.54, 1), cryoSphereMat);
     g.add(sphere);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.14, 10), cryoCapMat);
-    cap.position.y = 0.38;
+
+    // Bright icy inner core
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), cryoCoreMat);
+    g.add(core);
+
+    // Metallic gold top cap + silver hanging loop
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.2, 12), cryoCapMat);
+    cap.position.y = 0.56;
     g.add(cap);
+
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.026, 8, 16), cryoLoopMat);
+    loop.position.y = 0.72;
+    g.add(loop);
 
     g.position.copy(tmpPos);
     scene.add(g);
@@ -265,17 +320,22 @@ export function createWeapons(scene, world, enemies, sleigh, callbacks) {
       const d = discs[i];
       d.life -= dt;
       d.mesh.position.addScaledVector(d.vel, dt);
-      d.mesh.rotation.y += dt * 28;
+      // Fast axial spin around center so the red-and-white spiral flashes clearly
+      if (d.spinner) d.spinner.rotation.y += dt * 38;
+      else d.mesh.rotation.y += dt * 38;
 
-      const mote = new THREE.Mesh(new THREE.SphereGeometry(0.1, 5, 5), sparkTrailMat);
+      const moteMat = Math.random() < 0.5 ? sparkTrailMat : sparkRedTrailMat;
+      const mote = new THREE.Mesh(new THREE.SphereGeometry(0.13, 5, 5), moteMat);
       mote.position.copy(d.mesh.position);
+      mote.position.x += (Math.random() - 0.5) * 0.25;
+      mote.position.y += (Math.random() - 0.5) * 0.18;
       scene.add(mote);
-      trails.push({ mesh: mote, life: 0.18, maxLife: 0.18 });
+      trails.push({ mesh: mote, life: 0.22, maxLife: 0.22 });
 
       let hit = false;
       for (let j = enemies.drones.length - 1; j >= 0; j--) {
         const drone = enemies.drones[j];
-        if (d.mesh.position.distanceTo(drone.group.position) < drone.radius + 0.7) {
+        if (d.mesh.position.distanceTo(drone.group.position) < drone.radius + 0.95) {
           spawnParticles(drone.group.position, drone.frozen ? 0x66f7ff : 0xff005c, 18, 15, 0.2, 0.55);
           spawnParticles(drone.group.position, 0xffcc44, 10, 11, 0.15, 0.45);
           enemies.removeDrone(j);
@@ -310,10 +370,18 @@ export function createWeapons(scene, world, enemies, sleigh, callbacks) {
       c.mesh.rotation.x += dt * 7;
       c.mesh.rotation.z += dt * 5;
 
+      // Subtle trailing frost-sparkle motes behind the flying cryo-ornament
+      const frostMote = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), frostTrailMat);
+      frostMote.position.copy(c.mesh.position);
+      frostMote.position.x += (Math.random() - 0.5) * 0.42;
+      frostMote.position.y += (Math.random() - 0.5) * 0.42;
+      scene.add(frostMote);
+      trails.push({ mesh: frostMote, life: 0.28, maxLife: 0.28 });
+
       let impacted = c.fuse <= 0;
       if (!impacted) {
         for (const drone of enemies.drones) {
-          if (c.mesh.position.distanceTo(drone.group.position) < drone.radius + 0.8) {
+          if (c.mesh.position.distanceTo(drone.group.position) < drone.radius + 1.05) {
             impacted = true;
             break;
           }

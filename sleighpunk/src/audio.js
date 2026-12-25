@@ -5,14 +5,17 @@ class AudioEngine {
     this.ctx = null;
     this.masterGain = null;
     this.sfxGain = null;
-    this.musicGain = null;
 
     this.masterVol = 0.75;
     this.sfxVol = 0.85;
     this.musicEnabled = true;
 
-    this._musicTimer = null;
-    this._step = 0;
+    this.music = new Audio('/audio/bgm.mp3');
+    this.music.loop = true;
+    this.music.preload = 'auto';
+    this.music.volume = 0.28 * this.masterVol;
+    this._musicUnlocked = false;
+    this._resumePending = null;
     this._droneHum = null;
     this._noiseBuffer = null;
   }
@@ -24,29 +27,36 @@ class AudioEngine {
       this.ctx = new AudioCtx();
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.masterVol;
+      this.masterGain.gain.value = 1.0 * this.masterVol;
       this.masterGain.connect(this.ctx.destination);
 
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.sfxVol;
       this.sfxGain.connect(this.masterGain);
 
-      this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = this.musicEnabled ? 0.28 : 0;
-      this.musicGain.connect(this.masterGain);
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
-    }
-    if (this.musicEnabled && !this._musicTimer) {
-      this._startMusicLoop();
-    }
+    this._resumeContext();
+  }
+
+  _resumeContext() {
+    if (!this.ctx || this.ctx.state !== 'suspended' || this._resumePending) return;
+    this._resumePending = this.ctx.resume().then(
+      () => { this._resumePending = null; },
+      () => { this._resumePending = null; }
+    );
+  }
+
+  _ensureSfx() {
+    if (!this.ctx) this.init();
+    else this._resumeContext();
+    return !!this.ctx && !!this.sfxGain && this.sfxVol > 0.001;
   }
 
   setMasterVolume(val) {
     this.masterVol = Math.max(0, Math.min(1, val));
+    this.music.volume = 0.28 * this.masterVol;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.masterVol, this.ctx.currentTime, 0.02);
+      this.masterGain.gain.setTargetAtTime(1.0 * this.masterVol, this.ctx.currentTime, 0.02);
     }
   }
 
@@ -59,64 +69,26 @@ class AudioEngine {
 
   setMusicEnabled(enabled) {
     this.musicEnabled = !!enabled;
-    if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(this.musicEnabled ? 0.28 : 0, this.ctx.currentTime, 0.05);
-    }
-    if (this.musicEnabled && this.ctx && !this._musicTimer) {
-      this._startMusicLoop();
-    }
+    this._syncMusic();
   }
 
-  _startMusicLoop() {
-    if (this._musicTimer) return;
-    // Driving dark-synthwave bass + festive cyber-arp pattern (D minor / F major)
-    const bassNotes = [73.42, 73.42, 87.31, 73.42, 65.41, 65.41, 82.41, 98.0];
-    const arpNotes = [293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 329.63, 392.0];
+  unlockMusic() {
+    // Both audio systems need the same user activation, even with music disabled.
+    this.init();
+    this._musicUnlocked = true;
+    this._syncMusic();
+  }
 
-    this._musicTimer = setInterval(() => {
-      if (!this.ctx || !this.musicEnabled || this.ctx.state !== 'running') return;
-      const now = this.ctx.currentTime;
-      const idx = this._step % bassNotes.length;
-
-      // Synth bass pulse
-      const bOsc = this.ctx.createOscillator();
-      const bGain = this.ctx.createGain();
-      bOsc.type = 'sawtooth';
-      bOsc.frequency.setValueAtTime(bassNotes[idx], now);
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(340, now);
-
-      bGain.gain.setValueAtTime(0.22, now);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-
-      bOsc.connect(filter);
-      filter.connect(bGain);
-      bGain.connect(this.musicGain);
-      bOsc.start(now);
-      bOsc.stop(now + 0.23);
-
-      // Subtle holiday-synth arp
-      if (this._step % 2 === 0) {
-        const aOsc = this.ctx.createOscillator();
-        const aGain = this.ctx.createGain();
-        aOsc.type = 'triangle';
-        aOsc.frequency.setValueAtTime(arpNotes[(this._step / 2) % arpNotes.length], now);
-        aGain.gain.setValueAtTime(0.09, now);
-        aGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        aOsc.connect(aGain);
-        aGain.connect(this.musicGain);
-        aOsc.start(now);
-        aOsc.stop(now + 0.36);
-      }
-
-      this._step++;
-    }, 220);
+  _syncMusic() {
+    if (!this.musicEnabled) {
+      this.music.pause();
+    } else if (this._musicUnlocked && this.music.paused) {
+      this.music.play()?.catch(() => {});
+    }
   }
 
   _tone(freq, endFreq, dur, type = 'sawtooth', vol = 0.1, delay = 0, cutoff = 0) {
-    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0.001) return;
+    if (!this._ensureSfx()) return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -144,6 +116,7 @@ class AudioEngine {
 
   setDroneProximity(distance = Infinity) {
     if (!this.ctx || !this.sfxGain) return;
+    this._resumeContext();
     const now = this.ctx.currentTime;
     const strength = Number.isFinite(distance) ? Math.max(0, Math.min(1, 1 - distance / 32)) : 0;
     if (!this._droneHum && strength > 0) {
@@ -192,7 +165,7 @@ class AudioEngine {
   }
 
   _noise(duration, volume, type, cutoff, endCutoff, delay = 0, resonance = 0.7) {
-    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0.001) return;
+    if (!this._ensureSfx()) return;
     const ctx = this.ctx;
     if (!this._noiseBuffer) {
       this._noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);

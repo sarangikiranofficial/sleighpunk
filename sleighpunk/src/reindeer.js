@@ -21,12 +21,15 @@ function colorReindeerGeometry(source) {
   const cream = new THREE.Color(0xd7b88b);
   const charcoal = new THREE.Color(0x292321);
   const ivory = new THREE.Color(0xe5d3aa);
+  const frost = new THREE.Color(0x9cdeec);
+  const fawn = new THREE.Color(0x856044);
   const color = new THREE.Color();
   const smooth = THREE.MathUtils.smoothstep;
   for (let i = 0; i < positions.count; i++) {
     const y = positions.getY(i);
     const z = positions.getZ(i); // The source model faces +Z.
-    color.copy(chestnut).lerp(espresso, smooth(y, -0.12, 0.22));
+    color.copy(chestnut).lerp(fawn, (1 - smooth(y, -0.32, 0.04)) * 0.55)
+      .lerp(espresso, smooth(y, -0.12, 0.22));
     const body = smooth(z, -0.76, -0.57) * (1 - smooth(z, 0.50, 0.70));
     const belly = (1 - smooth(y, -0.26, -0.10)) * body;
     const chest = smooth(z, 0.12, 0.43) * (1 - smooth(z, 0.55, 0.70))
@@ -34,6 +37,7 @@ function colorReindeerGeometry(source) {
     color.lerp(cream, Math.max(belly, chest) * 0.9);
     color.lerp(charcoal, 1 - smooth(y, -0.53, -0.34));
     color.lerp(ivory, smooth(y, 0.43, 0.55));
+    color.lerp(frost, smooth(y, 0.81, 0.94) * 0.65);
     color.toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -81,25 +85,72 @@ function createGlbReindeer(scene, isRudolph) {
   // Visor across the face and harness around the ribcage.
   pipe([[-0.17, 0.52, -0.87], [-0.08, 0.51, -0.97], [0, 0.51, -1.00],
     [0.08, 0.51, -0.97], [0.17, 0.52, -0.87]], 0.014);
-  pipe([[0, 0.46, 0.08], [0.23, 0.32, 0.08], [0.25, 0.05, 0.08],
-    [0, -0.16, 0.08], [-0.25, 0.05, 0.08], [-0.23, 0.32, 0.08]], 0.012, true);
+  const { eyeMat } = getSharedAssets();
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xd9faff });
   for (const side of [-1, 1]) {
-    pipe([[side * 0.12, 0.45, -0.48], [side * 0.24, 0.22, -0.35],
-      [side * 0.25, 0.10, 0.08], [side * 0.20, 0.35, 0.35], [0, 0.46, 0.08]], 0.01);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 10), eyeMat);
+    eye.position.set(side * 0.155, 0.51, -0.86);
+    deer.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 6), glintMat);
+    glint.position.set(side * 0.18, 0.523, -0.875);
+    deer.add(glint);
+  }
+  const harness = createHarness(getSharedAssets());
+  harness.position.y = 0.19;
+  harness.scale.set(1.12, 1.12, 1.2);
+  deer.add(harness);
+  // The imported coat has a single mesh. Locate its extremities in fitted space.
+  const positions = (() => {
+    let attr;
+    oriented.traverse((obj) => { if (obj.isMesh && !attr) attr = obj.geometry.getAttribute('position'); });
+    return attr;
+  })();
+  if (positions) {
+    const tips = [];
+    const candidates = [];
+    const p = new THREE.Vector3();
+    const feet = Array.from({ length: 4 }, () => new THREE.Box3());
+    for (let i = 0; i < positions.count; i++) {
+      p.fromBufferAttribute(positions, i);
+      const sourceY = p.y;
+      p.set(-p.x * scale + fit.position.x, p.y * scale + fit.position.y, -p.z * scale + fit.position.z);
+      if (sourceY > 0.72) candidates.push(p.clone());
+      if (sourceY < -0.82) feet[(p.x > 0 ? 1 : 0) + (p.z > 0 ? 2 : 0)].expandByPoint(p);
+    }
+    const tipMat = getSharedAssets().frostTipMat;
+    candidates.sort((a, b) => b.y - a.y);
+    for (const p of candidates) {
+      if (tips.length >= 8) break;
+      if (tips.some((q) => q.distanceTo(p) < 0.18)) continue;
+      tips.push(p);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), tipMat);
+      tip.position.copy(p);
+      deer.add(tip);
+    }
+    for (const foot of feet) {
+      if (foot.isEmpty()) continue;
+      const center = foot.getCenter(new THREE.Vector3());
+      const size = foot.getSize(new THREE.Vector3());
+      const shoe = createShoeRim(Math.max(0.035, size.x * 0.5), Math.max(0.055, size.z * 0.5));
+      shoe.position.set(center.x, foot.min.y + 0.025, center.z);
+      deer.add(shoe);
+    }
   }
   let noseLight = null;
+  let noseMaterial = null;
   if (isRudolph) {
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshStandardMaterial({
-      color: 0xff1e2d, emissive: 0xff1e2d, emissiveIntensity: 2,
+      color: 0xff2a4b, emissive: 0xff2a4b, emissiveIntensity: 2.4,
       roughness: 0.2,
     }));
     nose.position.set(0, 0.34, -1.17);
+    noseMaterial = nose.material;
     deer.add(nose);
-    noseLight = new THREE.PointLight(0xff1e2d, 0.7, 2.5);
+    noseLight = new THREE.PointLight(0xff2a4b, 0.85, 2.5);
     noseLight.position.set(0, 0.34, -1.24);
     deer.add(noseLight);
   }
-  return { deer, noseLight };
+  return { deer, noseLight, noseMaterial, coreMaterial: harness.userData.coreMaterial };
 }
 
 /**
@@ -273,8 +324,16 @@ function createStitchedLeatherTextures() {
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#23140e';
+  ctx.fillStyle = '#171e27';
   ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = 'rgba(100, 120, 135, 0.22)';
+  ctx.lineWidth = 1;
+  for (let x = -64; x < 320; x += 4) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 64, 64);
+    ctx.stroke();
+  }
 
   // Subtle leather grain
   for (let i = 0; i < 160; i++) {
@@ -343,9 +402,9 @@ function getSharedAssets() {
   });
 
   const hoofMat = new THREE.MeshStandardMaterial({
-    color: 0x1a1512,
-    roughness: 0.5,
-    metalness: 0.08,
+    color: 0x242a32,
+    roughness: 0.35,
+    metalness: 0.72,
   });
 
   const noseDarkMat = new THREE.MeshStandardMaterial({
@@ -369,11 +428,15 @@ function getSharedAssets() {
     roughness: 0.78,
     metalness: 0.02,
   });
+  const frostTipMat = new THREE.MeshStandardMaterial({
+    color: 0xa4ddeb, emissive: 0x55bddb, emissiveIntensity: 0.35, roughness: 0.55,
+  });
 
   const leatherMat = new THREE.MeshStandardMaterial({
     map: leatherMap,
-    roughness: 0.6,
-    metalness: 0.1,
+    roughness: 0.68,
+    metalness: 0.18,
+    side: THREE.DoubleSide,
   });
 
   const brassMat = new THREE.MeshStandardMaterial({
@@ -425,6 +488,7 @@ function getSharedAssets() {
     noseDarkMat,
     eyeMat,
     antlerMat,
+    frostTipMat,
     leatherMat,
     brassMat,
     braceSteelMat,
@@ -434,6 +498,22 @@ function getSharedAssets() {
     visorCrimsonMat,
   };
   return sharedAssets;
+}
+
+function createShoeRim(rx, rz) {
+  const { hoofMat, cyanNeonMat } = getSharedAssets();
+  const shoe = new THREE.Group();
+  const sole = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.035, 12), hoofMat);
+  sole.scale.set(rx, 1, rz);
+  shoe.add(sole);
+  const rimMat = cyanNeonMat.clone();
+  rimMat.emissiveIntensity = 0.4;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 5, 16), rimMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.scale.set(rx, rz, 0.22);
+  rim.position.y = 0.017;
+  shoe.add(rim);
+  return shoe;
 }
 
 /**
@@ -451,6 +531,9 @@ function createClovenHoof(hoofMat) {
     toe.rotation.x = 0.24;
     toe.rotation.z = -side * 0.08;
     hoofGroup.add(toe);
+    const rim = createShoeRim(0.026, 0.049);
+    rim.position.set(side * 0.02, -0.057, -0.018);
+    hoofGroup.add(rim);
   }
 
   // Sole pad bridge inside the heel
@@ -638,6 +721,12 @@ function createAntler(side, antlerMat) {
   ]);
   antler.add(new THREE.Mesh(createTaperedTubeGeometry(crownCurve, 10, 6, 0.011, 0.003), antlerMat));
 
+  const { frostTipMat } = getSharedAssets();
+  for (const curve of [beamCurve, browCurve, bezCurve, rearCurve, crownCurve]) {
+    const tipCurve = new THREE.CatmullRomCurve3([0.82, 0.91, 1].map((t) => curve.getPointAt(t)));
+    antler.add(new THREE.Mesh(createTaperedTubeGeometry(tipCurve, 8, 6, 0.006, 0.0015), frostTipMat));
+  }
+
   return antler;
 }
 
@@ -763,6 +852,36 @@ function createHarness(assets) {
   const { leatherMat, brassMat, cyanNeonMat } = assets;
   const harness = new THREE.Group();
 
+  function addBand(curve, width, closed) {
+    const vertices = [], uvs = [], indices = [];
+    const normal = new THREE.Vector3(), across = new THREE.Vector3();
+    const segments = 32;
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const p = curve.getPointAt(t);
+      const tangent = curve.getTangentAt(t);
+      normal.set(p.x, p.y + 0.015, 0).normalize();
+      across.crossVectors(tangent, normal).normalize();
+      for (const [w, h] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const v = p.clone().addScaledVector(across, w * width * 0.5).addScaledVector(normal, h * 0.009);
+        vertices.push(v.x, v.y, v.z);
+        uvs.push(t * 3, (w + 1) * 0.5);
+      }
+      if (i < segments) {
+        for (let j = 0; j < 4; j++) {
+          const a = i * 4 + j, b = i * 4 + (j + 1) % 4;
+          indices.push(a, b, a + 4, b, b + 4, a + 4);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(indices);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.computeVertexNormals();
+    harness.add(new THREE.Mesh(geo, leatherMat));
+  }
+
   // Wider padded collar angled snugly around base of neck / chest
   const collarCurve = new THREE.CatmullRomCurve3(
     [
@@ -775,7 +894,7 @@ function createHarness(assets) {
     ],
     true
   );
-  harness.add(new THREE.Mesh(new THREE.TubeGeometry(collarCurve, 34, 0.044, 10, true), leatherMat));
+  addBand(collarCurve, 0.085, true);
 
   // Thin continuous cyan fiber-optic neon piping sitting FLUSH on the outer collar face
   const collarPipePts = collarCurve.getPoints(36).map((p) => {
@@ -820,7 +939,7 @@ function createHarness(assets) {
     ],
     true
   );
-  harness.add(new THREE.Mesh(new THREE.TubeGeometry(girthCurve, 32, 0.034, 8, true), leatherMat));
+  addBand(girthCurve, 0.07, true);
 
   // Diagonal criss-crossing leather straps + flush cyan fiber-optic lines along both flanks
   for (const side of [-1, 1]) {
@@ -829,7 +948,7 @@ function createHarness(assets) {
       new THREE.Vector3(side * 0.268, 0.02, -0.16),
       new THREE.Vector3(side * 0.24, -0.1, 0.02),
     ]);
-    harness.add(new THREE.Mesh(new THREE.TubeGeometry(flankUpper, 18, 0.028, 8, false), leatherMat));
+    addBand(flankUpper, 0.052, false);
 
     const flankCross = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.24, -0.06, -0.42),
@@ -837,7 +956,7 @@ function createHarness(assets) {
       new THREE.Vector3(side * 0.232, 0.18, 0.04),
       new THREE.Vector3(side * 0.238, 0.11, 0.34),
     ]);
-    harness.add(new THREE.Mesh(new THREE.TubeGeometry(flankCross, 20, 0.027, 8, false), leatherMat));
+    addBand(flankCross, 0.052, false);
 
     // Flush continuous cyan fiber-optic neon line embedded on the outer face of the strap
     const neonFlankCurve = new THREE.CatmullRomCurve3([
@@ -853,6 +972,20 @@ function createHarness(assets) {
     dRing.position.set(side * 0.23, 0.145, -0.35);
     dRing.rotation.y = Math.PI / 2;
     harness.add(dRing);
+    const buckle = new THREE.Group();
+    const barGeo = new THREE.BoxGeometry(0.014, 0.012, 0.075);
+    for (const y of [-0.035, 0.035]) {
+      const bar = new THREE.Mesh(barGeo, brassMat);
+      bar.position.y = y;
+      buckle.add(bar);
+    }
+    for (const z of [-0.034, 0, 0.034]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.07, 0.009), brassMat);
+      bar.position.z = z;
+      buckle.add(bar);
+    }
+    buckle.position.set(side * 0.284, 0.02, -0.02);
+    harness.add(buckle);
   }
 
   // Spine/back strap connecting collar to rear saddle band
@@ -867,6 +1000,16 @@ function createHarness(assets) {
   const topBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.08), brassMat);
   topBuckle.position.set(0, 0.275, -0.02);
   harness.add(topBuckle);
+
+  const coreMat = cyanNeonMat.clone();
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.009, 8, 16), brassMat);
+  bezel.position.set(0, -0.085, -0.515);
+  harness.add(bezel);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.039), coreMat);
+  core.position.set(0, -0.085, -0.521);
+  core.scale.y = 1.25;
+  harness.add(core);
+  harness.userData.coreMaterial = coreMat;
 
   return harness;
 }
@@ -1064,6 +1207,9 @@ function createProceduralReindeer(isRudolph = false) {
     eye.scale.set(0.74, 0.84, 1.34);
     eye.rotation.y = side * 0.35;
     headPivot.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), new THREE.MeshBasicMaterial({ color: 0xd9faff }));
+    glint.position.set(side * 0.126, 0.03, -0.095);
+    headPivot.add(glint);
 
     const lid = new THREE.Mesh(new THREE.TorusGeometry(0.033, 0.006, 6, 12), darkFurMat);
     lid.position.set(side * 0.102, 0.018, -0.072);
@@ -1102,9 +1248,9 @@ function createProceduralReindeer(isRudolph = false) {
     headPivot.add(bezel);
 
     const rudolphMat = new THREE.MeshPhysicalMaterial({
-      color: 0xff1122,
-      emissive: 0xff1122,
-      emissiveIntensity: 2.0,
+      color: 0xff2a4b,
+      emissive: 0xff2a4b,
+      emissiveIntensity: 2.4,
       roughness: 0.08,
       metalness: 0.05,
       transmission: 0.35,
@@ -1117,7 +1263,7 @@ function createProceduralReindeer(isRudolph = false) {
     rudolphBulb.position.set(0, -0.076, -0.388);
     headPivot.add(rudolphBulb);
 
-    rudolphLight = new THREE.PointLight(0xff1122, 1.4, 3.5);
+    rudolphLight = new THREE.PointLight(0xff2a4b, 1.4, 3.5);
     rudolphLight.position.set(0, -0.076, -0.46);
     headPivot.add(rudolphLight);
   } else {
@@ -1128,7 +1274,8 @@ function createProceduralReindeer(isRudolph = false) {
   }
 
   // 5. Cyberpunk Harness (leather collar, bells, straps, cyan fiber-optic piping)
-  bodyPivot.add(createHarness(assets));
+  const harness = createHarness(assets);
+  bodyPivot.add(harness);
 
   // 6. Four Articulated 3-Segment Legs + Cloven Hooves
   const pipMat = isRudolph ? crimsonNeonMat : cyanNeonMat;
@@ -1151,6 +1298,7 @@ function createProceduralReindeer(isRudolph = false) {
     legs: [fl, fr, bl, br],
     rudolphBulb,
     rudolphLight,
+    coreMaterial: harness.userData.coreMaterial,
   };
 
   return root;
@@ -1159,10 +1307,10 @@ function createProceduralReindeer(isRudolph = false) {
 export function createReindeer(isRudolph = false) {
   const root = createProceduralReindeer(isRudolph);
   loadReindeerModel().then((gltf) => {
-    const { deer, noseLight } = createGlbReindeer(gltf.scene, isRudolph);
+    const { deer, noseLight, noseMaterial, coreMaterial } = createGlbReindeer(gltf.scene, isRudolph);
     root.clear();
     root.userData.anim = null;
-    root.userData.glbAnim = { deer, noseLight };
+    root.userData.glbAnim = { deer, noseLight, noseMaterial, coreMaterial };
     root.add(deer);
   }).catch((error) => {
     console.warn('Could not load reindeer.glb; keeping procedural reindeer.', error);
@@ -1184,13 +1332,17 @@ export function updateReindeer(group, time, phase = 0) {
   if (glbAnim) {
     glbAnim.deer.position.y = Math.sin(time * 8.2 + phase) * 0.045;
     glbAnim.deer.rotation.x = Math.cos(time * 8.2 + phase) * 0.025;
-    if (glbAnim.noseLight) glbAnim.noseLight.intensity = 0.7 * (1 + Math.sin(time * 5 + phase) * 0.12);
+    const pulse = 1 + Math.sin(time * 5 + phase) * 0.18;
+    if (glbAnim.noseLight) glbAnim.noseLight.intensity = 0.85 * pulse;
+    if (glbAnim.noseMaterial) glbAnim.noseMaterial.emissiveIntensity = 2.4 * pulse;
+    if (glbAnim.coreMaterial) glbAnim.coreMaterial.emissiveIntensity = 1.75 * (1 + Math.sin(time * 3 + phase) * 0.12);
     return;
   }
   const anim = group?.userData?.anim;
   if (!anim) return;
 
   const t = time * 8.2 + phase;
+  if (anim.coreMaterial) anim.coreMaterial.emissiveIntensity = 1.75 * (1 + Math.sin(time * 3 + phase) * 0.12);
 
   // Gentle vertical gallop heave & subtle body pitch rock
   anim.bodyPivot.position.y = Math.sin(t) * 0.065;
@@ -1226,8 +1378,8 @@ export function updateReindeer(group, time, phase = 0) {
 
   // Subtle alive pulse on Rudolph's glowing red nose
   if (anim.rudolphBulb && anim.rudolphLight) {
-    const pulse = 1.0 + Math.sin(time * 5.0 + phase) * 0.12;
-    anim.rudolphBulb.material.emissiveIntensity = 2.0 * pulse;
+    const pulse = 1.0 + Math.sin(time * 5.0 + phase) * 0.18;
+    anim.rudolphBulb.material.emissiveIntensity = 2.4 * pulse;
     anim.rudolphLight.intensity = 1.4 * pulse;
   }
 }

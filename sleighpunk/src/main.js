@@ -283,6 +283,12 @@ modeEasyBtn.addEventListener('click', () => setDifficulty('easy'));
 modeHardBtn.addEventListener('click', () => setDifficulty('hard'));
 
 // --- Audio UI Bindings ---
+const unlockMusic = () => audio.unlockMusic();
+window.addEventListener('pointerdown', unlockMusic, { once: true });
+window.addEventListener('keydown', unlockMusic, { once: true });
+// Touch activation can arrive on click after pointerdown.
+window.addEventListener('click', unlockMusic, { once: true });
+
 audioToggleBtn.addEventListener('click', () => {
   audio.init();
   audioPanel.classList.toggle('hidden');
@@ -508,6 +514,9 @@ function animate() {
 
     sleigh.root.position.copy(state.sleighPos);
     sleigh.update(dt, state.sleighVel.x / 16, state.sleighVel.y / 11, forwardSpeed / 32);
+    const targetYaw = -THREE.MathUtils.clamp(state.sleighVel.x / 16, -1, 1) * 0.26;
+    sleigh.root.rotation.y = THREE.MathUtils.lerp(sleigh.root.rotation.y, targetYaw, 1 - Math.exp(-7 * dt));
+    sleigh.rig.rotation.z *= 1.25;
 
     bazookaCooldown = Math.max(0, bazookaCooldown - dt);
     if (keys.has('KeyF') || mouseLeftDown) fireBazooka();
@@ -561,7 +570,7 @@ function animate() {
 
     cameraKick = Math.max(0, cameraKick - dt * 5);
     cameraRoll = THREE.MathUtils.lerp(cameraRoll, -state.sleighVel.x * 0.0025, 1 - Math.exp(-5 * dt));
-    camera.position.x = THREE.MathUtils.lerp(camera.position.x, state.sleighPos.x * 0.65 - state.sleighVel.x * 0.025, 1 - Math.exp(-6 * dt)) + shakeX;
+    camera.position.x = THREE.MathUtils.lerp(camera.position.x, state.sleighPos.x * 0.76 - state.sleighVel.x * 0.025, 1 - Math.exp(-3.5 * dt)) + shakeX;
     camera.position.y = THREE.MathUtils.lerp(camera.position.y, state.sleighPos.y * 0.65 + 3.5 + cameraKick * 0.12, 1 - Math.exp(-6 * dt)) + shakeY;
     camera.position.z = THREE.MathUtils.lerp(camera.position.z, 10.2 + cameraKick * 0.18, 1 - Math.exp(-6 * dt));
     camera.lookAt(state.sleighPos.x * 0.45, state.sleighPos.y * 0.5 + 0.5, -18);
