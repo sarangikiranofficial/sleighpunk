@@ -702,6 +702,14 @@ function createSanta(stripeTex, spiralTex, cyanNeonMat, brassMat, steelMat) {
   ]);
   const bazookaBarrel = new THREE.Mesh(new THREE.TubeGeometry(jHookCurve, 38, 0.155, 14, false), bazookaMat);
   bazookaGroup.add(bazookaBarrel);
+  const bazookaGrip = new THREE.Mesh(new THREE.TubeGeometry(jHookCurve, 38, 0.155, 14, false), bazookaMat);
+  bazookaGroup.add(bazookaGrip);
+
+  // Solid rounded cap sealing the hollow J-hook rear tip
+  const endCap = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 12), bazookaMat);
+  endCap.position.copy(jHookCurve.getPoint(0));
+  bazookaGroup.add(endCap);
+
 
   // Brass reinforcement clamps
   for (const cz of [-0.65, -0.15, 0.32]) {
@@ -1042,6 +1050,112 @@ export function createSleigh() {
     thrusterCones.push(flame);
   }
 
+  // World-space samples keep the exhaust curved when the sleigh changes lanes.
+  const trailLength = 32;
+  const trailStep = 1 / 60;
+  const trailInverse = new THREE.Matrix4();
+  const trailPoint = new THREE.Vector3();
+  let trailClock = 0;
+  const boosterTrails = [-1, 1].map((side) => {
+    const geometry = new THREE.BufferGeometry();
+    const positions = new THREE.BufferAttribute(new Float32Array(trailLength * 4 * 3), 3);
+    const colors = new Float32Array(trailLength * 4 * 4);
+    const indices = [];
+    for (let i = 0; i < trailLength; i++) {
+      const alpha = (1 - i / (trailLength - 1)) ** 2;
+      for (let edge = 0; edge < 4; edge++) colors.set([1, 1, 1, alpha], (i * 4 + edge) * 4);
+      if (i < trailLength - 1) {
+        const n = i * 4;
+        indices.push(n, n + 1, n + 4, n + 1, n + 5, n + 4,
+          n + 2, n + 3, n + 6, n + 3, n + 7, n + 6);
+      }
+    }
+    geometry.setIndex(indices);
+    geometry.setAttribute('position', positions);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+    geometry.setDrawRange(0, 0);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      color: side < 0 ? 0x00e1ff : 0xff2a85,
+      vertexColors: true, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    const coreGeometry = new THREE.BufferGeometry();
+    const corePositions = new THREE.BufferAttribute(new Float32Array(trailLength * 4 * 3), 3);
+    coreGeometry.setIndex(geometry.index);
+    coreGeometry.setAttribute('position', corePositions);
+    coreGeometry.setAttribute('color', geometry.getAttribute('color'));
+    coreGeometry.setDrawRange(0, 0);
+    const core = new THREE.Mesh(coreGeometry, new THREE.MeshBasicMaterial({
+      color: side < 0 ? 0xb9f8ff : 0xffc5e5,
+      vertexColors: true, transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    core.frustumCulled = false;
+    mesh.add(core);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    root.add(mesh);
+    return {
+      mesh, positions, corePositions, coreGeometry, nozzle: new THREE.Vector3(side * 0.3, 0, 0.49),
+      samples: Array.from({ length: trailLength }, () => new THREE.Vector3()),
+      previous: new THREE.Vector3(), current: new THREE.Vector3(), head: 0, count: 0,
+    };
+  });
+
+  function updateBoosterTrails(dt, enabled) {
+    if (!enabled) {
+      trailClock = 0;
+      for (const trail of boosterTrails) {
+        trail.mesh.visible = false;
+        trail.count = 0;
+      }
+      return;
+    }
+    root.updateWorldMatrix(true, false);
+    trailInverse.copy(root.matrixWorld).invert();
+    const previousClock = trailClock;
+    trailClock += Math.max(0, dt);
+    const steps = Math.floor(trailClock / trailStep);
+    trailClock -= steps * trailStep;
+    for (const trail of boosterTrails) {
+      trail.current.copy(trail.nozzle);
+      nitroGroup.localToWorld(trail.current);
+      if (!trail.count) {
+        trail.head = 0;
+        trail.samples[0].copy(trail.current);
+        trail.count = 1;
+      } else {
+        for (let step = Math.max(0, steps - trailLength); step < steps; step++) {
+          const t = dt > 0 ? THREE.MathUtils.clamp(((step + 1) * trailStep - previousClock) / dt, 0, 1) : 1;
+          trail.head = (trail.head + 1) % trailLength;
+          trail.samples[trail.head].lerpVectors(trail.previous, trail.current, t);
+          trail.count = Math.min(trailLength, trail.count + 1);
+        }
+      }
+      trail.previous.copy(trail.current);
+      trail.mesh.visible = trail.count > 1;
+      const geometry = trail.mesh.geometry;
+      for (let i = 0; i < trail.count; i++) {
+        const width = 0.07 * (1 - i / (trailLength - 1)) ** 1.2;
+        trailPoint.copy(trail.samples[(trail.head - i + trailLength) % trailLength]).applyMatrix4(trailInverse);
+        const n = i * 4;
+        trail.positions.setXYZ(n, trailPoint.x - width, trailPoint.y, trailPoint.z);
+        trail.positions.setXYZ(n + 1, trailPoint.x + width, trailPoint.y, trailPoint.z);
+        trail.positions.setXYZ(n + 2, trailPoint.x, trailPoint.y - width, trailPoint.z);
+        trail.positions.setXYZ(n + 3, trailPoint.x, trailPoint.y + width, trailPoint.z);
+        const coreWidth = width * 0.28;
+        trail.corePositions.setXYZ(n, trailPoint.x - coreWidth, trailPoint.y, trailPoint.z);
+        trail.corePositions.setXYZ(n + 1, trailPoint.x + coreWidth, trailPoint.y, trailPoint.z);
+        trail.corePositions.setXYZ(n + 2, trailPoint.x, trailPoint.y - coreWidth, trailPoint.z);
+        trail.corePositions.setXYZ(n + 3, trailPoint.x, trailPoint.y + coreWidth, trailPoint.z);
+      }
+      trail.positions.needsUpdate = true;
+      trail.corePositions.needsUpdate = true;
+      geometry.setDrawRange(0, Math.max(0, trail.count - 1) * 12);
+      trail.coreGeometry.setDrawRange(0, Math.max(0, trail.count - 1) * 12);
+    }
+  }
+
   // Side Tech Clutter: carbon-fiber armor vents/fins, glowing coolant tubes, gears, dials & backrest LEDs
   const carbonMat = new THREE.MeshStandardMaterial({ color: 0x141824, roughness: 0.55, metalness: 0.35 });
   const coolantMat = new THREE.MeshStandardMaterial({
@@ -1272,6 +1386,7 @@ export function createSleigh() {
 
   function setShowcaseMode(isShowcase) {
     showcaseMode = !!isShowcase;
+    if (showcaseMode) updateBoosterTrails(0, false);
     santaObj.santa.position.z = showcaseMode ? 0.14 : -0.04;
     if (santaShowcaseModel && santaGameModel) {
       santaShowcaseModel.visible = showcaseMode;
@@ -1342,6 +1457,7 @@ export function createSleigh() {
     rig.rotation.x = currentPitch;
     rig.position.x = showcaseMode ? 0 : -currentBank * 0.28;
     rig.position.y = showcaseMode ? 0 : Math.sin(animTime * 4.2) * 0.08;
+    updateBoosterTrails(dt, !showcaseMode);
 
     for (const cone of thrusterCones) {
       const f = 0.75 + Math.random() * 0.55;

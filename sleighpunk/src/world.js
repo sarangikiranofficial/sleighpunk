@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const SIGN_DATA = [
   { text: 'NOEL', color: '#00e1ff', shape: 'tall' },
@@ -336,54 +337,6 @@ function createWindowTextures(seedOffset = 0) {
   return { map, emissiveMap };
 }
 
-// Thin, flat-seated snow sheet geometry with subtle wind-swept top noise
-function createSnowSheetGeo(seed = 0) {
-  const geo = new THREE.BoxGeometry(1, 1, 1, 6, 1, 6);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    if (y > 0) {
-      // Subtle wind-swept ripples on top surface only; base sits completely flush
-      const edgeDist = Math.max(Math.abs(x), Math.abs(z));
-      const bevel = edgeDist > 0.44 ? 0.55 : 1.0;
-      const drift =
-        0.85 +
-        Math.sin(x * 5.2 + seed * 1.9) * 0.22 +
-        Math.cos(z * 4.7 - seed * 2.4) * 0.22;
-      pos.setY(i, 0.5 * drift * bevel);
-    } else {
-      pos.setY(i, -0.5);
-    }
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-function createDriftCapGeo(seed) {
-  const geo = new THREE.BoxGeometry(1, 1, 1, 20, 4, 20);
-  const pos = geo.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    const t = pos.getY(i) + 0.5;
-    const edgeDist = Math.max(Math.abs(x), Math.abs(z));
-    const bank = THREE.MathUtils.smoothstep(edgeDist, 0.15, 0.42);
-    const corner = THREE.MathUtils.smoothstep(Math.min(Math.abs(x), Math.abs(z)), 0.18, 0.42);
-    const lip = THREE.MathUtils.smoothstep(edgeDist, 0.43, 0.5);
-    const ripple = Math.sin(x * 13 + z * 6 + seed) * 0.045 + Math.cos(z * 15 - x * 4 + seed) * 0.035;
-    const top = 0.37 + bank * 0.25 + corner * 0.22 - lip * 0.27 + ripple;
-    // Round the side profile inward at the base and gently droop the outer lip.
-    const inset = 0.022 * (1 - t) ** 2 + 0.006 * t ** 4;
-    pos.setXYZ(i, x * (1 - inset * 2), t * top, z * (1 - inset * 2));
-  }
-  pos.needsUpdate = true;
-  geo.computeVertexNormals();
-  geo.computeBoundingBox();
-  geo.computeBoundingSphere();
-  return geo;
-}
-
 function createCrescentMoonTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -473,78 +426,99 @@ export function createWorld(scene) {
       emissive: 0xffffff,
       emissiveMap,
       emissiveIntensity: 0.65,
-      roughness: 0.84,
+      roughness: 0.85,
       metalness: 0.14,
     });
   });
 
+  const roundBuildingMaterials = buildingMaterials.map((material) => {
+    const round = material.clone();
+    round.map = material.map.clone();
+    round.emissiveMap = material.emissiveMap.clone();
+    round.map.repeat.x = round.emissiveMap.repeat.x = 3;
+    return round;
+  });
+  const facadeLightMats = [0x38879c, 0x80576d, 0x807253].map((color) => new THREE.MeshStandardMaterial({
+    color, emissive: color, emissiveIntensity: 0.7, roughness: 0.85,
+  }));
+
   const wingMat = new THREE.MeshStandardMaterial({
     color: 0x181628,
-    roughness: 0.84,
+    roughness: 0.85,
     metalness: 0.16,
   });
 
-  // Cool ice-white/silver matte snow (#a8bfd8 to #c8ddf0, roughness 0.92)
-  const snowMats = [
-    new THREE.MeshStandardMaterial({
-      color: 0xa8bfd8,
-      roughness: 0.92,
-      metalness: 0.04,
-    }),
-    new THREE.MeshStandardMaterial({
-      color: 0xb8cde4,
-      roughness: 0.92,
-      metalness: 0.04,
-    }),
-    new THREE.MeshStandardMaterial({
-      color: 0xc8ddf0,
-      roughness: 0.92,
-      metalness: 0.04,
-    }),
-  ];
-  const snowSheetGeos = [
-    createSnowSheetGeo(0.5),
-    createSnowSheetGeo(2.4),
-    createSnowSheetGeo(4.8),
-  ];
-  const driftCapGeos = [0.5, 2.4, 4.8].map(createDriftCapGeo);
-  const driftSnowMat = new THREE.MeshStandardMaterial({ color: 0xc2d4e8, roughness: 0.9, metalness: 0.04 });
+  const snowBlobGeo = new THREE.SphereGeometry(1, 8, 6);
+  const snowBlobMat = new THREE.MeshStandardMaterial({ color: 0xdce8f5, roughness: 0.92, metalness: 0 });
+  const snowTransform = new THREE.Object3D();
+  const snowJitter = () => 0.8 + Math.random() * 0.4;
 
-  function addDriftSnowCap(parent, cx, baseY, cz, width, depth, height = 0.55) {
-    const skirt = new THREE.Mesh(snowSheetGeos[1], driftSnowMat);
-    skirt.scale.set(width - 0.10, 0.14, depth - 0.10);
-    skirt.position.set(cx, baseY + 0.05, cz);
-    parent.add(skirt);
-    const geo = driftCapGeos[Math.floor(Math.random() * driftCapGeos.length)];
-    const drift = new THREE.Mesh(geo, driftSnowMat);
-    drift.scale.set(width, height, depth);
-    drift.position.set(cx, baseY + 0.08, cz);
-    parent.add(drift);
-    // Include one grid cell of margin so triangles crossing the pad edge are covered.
-    const radius = 3.1 + Math.hypot(width / 20, depth / 20);
-    const pos = geo.getAttribute('position');
-    let centerPeak = 0;
-    for (let i = 0; i < pos.count; i++) {
-      if (Math.hypot(pos.getX(i) * width, pos.getZ(i) * depth) <= radius) {
-        centerPeak = Math.max(centerPeak, pos.getY(i));
-      }
-    }
-    return {
-      topY: baseY + 0.08 + height * geo.boundingBox.max.y,
-      centerY: baseY + 0.08 + height * centerPeak,
-    };
+  // Batch each cluster into one draw call, sharing the sphere and material everywhere.
+  function addSnowBlobs(parent, blobs) {
+    const mesh = new THREE.InstancedMesh(snowBlobGeo, snowBlobMat, blobs.length);
+    let topY = -Infinity;
+    blobs.forEach(([x, y, z, sx, sy, sz, tilt = 0], i) => {
+      snowTransform.position.set(x, y, z);
+      snowTransform.scale.set(sx, sy, sz);
+      snowTransform.rotation.set(0, 0, tilt);
+      snowTransform.updateMatrix();
+      mesh.setMatrixAt(i, snowTransform.matrix);
+      topY = Math.max(topY, y + Math.max(sy, sx * Math.abs(Math.sin(tilt))));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    parent.add(mesh);
+    return topY;
   }
 
-  function pickSnowMat() {
-    return snowMats[Math.floor(Math.random() * snowMats.length)];
+  function addSnowLedge(parent, cx, baseY, cz, width, depth) {
+    const blobs = [];
+    const count = Math.max(3, Math.ceil(width / 0.65));
+    const step = width / count;
+    for (let i = 0; i < count; i++) {
+      blobs.push([cx - width / 2 + step * (i + 0.5), baseY + 0.04, cz,
+        step * 0.8 * snowJitter(), 0.45 * snowJitter(), depth * 0.65 * snowJitter()]);
+    }
+    const drips = Math.min(4, Math.max(2, Math.ceil(width / 1.5)));
+    for (let i = 0; i < drips; i++) {
+      blobs.push([cx - width / 2 + width * (i + 0.5) / drips, baseY - 0.13, cz + depth * 0.42,
+        Math.min(step * 0.24, 0.16), 0.24 * snowJitter(), Math.min(depth * 0.26, 0.18)]);
+    }
+    return addSnowBlobs(parent, blobs);
+  }
+
+  function addDriftSnowCap(parent, cx, baseY, cz, width, depth, height = 0.55, round = false) {
+    const blobs = [];
+    const anchors = round
+      ? Array.from({ length: 6 }, (_, i) => [Math.cos(i * Math.PI / 3) * width * 0.39, Math.sin(i * Math.PI / 3) * depth * 0.39])
+      : [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4], [0, -0.43], [0, 0.43], [-0.43, 0], [0.43, 0]]
+        .map(([x, z]) => [x * width, z * depth]);
+    const rx = Math.min(width * 0.15, 2.1);
+    const rz = Math.min(depth * 0.15, 2.1);
+    for (const [dx, dz] of anchors) {
+      blobs.push([cx + dx, baseY + 0.04, cz + dz, rx * snowJitter(), height * snowJitter(), rz * snowJitter()]);
+      for (let j = 0; j < 4; j++) {
+        const a = j * Math.PI / 2 + 0.3;
+        blobs.push([cx + dx + Math.cos(a) * rx * 0.72, baseY + 0.02, cz + dz + Math.sin(a) * rz * 0.72,
+          rx * 0.52 * snowJitter(), height * 0.62 * snowJitter(), rz * 0.52 * snowJitter()]);
+      }
+      if (dz > depth * 0.3) {
+        for (const offset of [-0.38, 0.38]) {
+          blobs.push([cx + dx + rx * offset, baseY - 0.10, cz + dz + rz * 0.72,
+            rx * 0.09, height * 0.62 * snowJitter(), rz * 0.14]);
+        }
+      }
+    }
+    return { topY: addSnowBlobs(parent, blobs), centerY: baseY };
   }
 
   function addFlushSnowSheet(parent, cx, baseY, cz, width, depth, thickness = 0.22) {
-    const geo = snowSheetGeos[Math.floor(Math.random() * snowSheetGeos.length)];
-    const m = new THREE.Mesh(geo, pickSnowMat());
-    m.scale.set(width, thickness, depth);
-    m.position.set(cx, baseY + thickness * 0.5 - 0.02, cz);
-    parent.add(m);
+    const blobs = [[cx, baseY, cz, width * 0.36, thickness * 1.5, depth * 0.38]];
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      blobs.push([cx + Math.cos(a) * width * 0.28, baseY - 0.01, cz + Math.sin(a) * depth * 0.28,
+        width * 0.23, thickness * snowJitter(), depth * 0.23]);
+    }
+    addSnowBlobs(parent, blobs);
   }
 
   const metalDetailMat = new THREE.MeshStandardMaterial({
@@ -714,6 +688,7 @@ export function createWorld(scene) {
     const face = new THREE.Mesh(iconFaceGeo, asset.face);
     face.position.z = 0.145;
     sign.add(face, new THREE.Mesh(iconFrameGeo, asset.frame));
+    addSnowLedge(sign, 0, 1.95, 0, 3.9, 0.28);
     parent.add(sign);
 
     const wall = new THREE.Vector3(faceX + side * 0.1, y, z);
@@ -792,16 +767,102 @@ export function createWorld(scene) {
       heroLightsPlaced++;
     }
 
-    // Wind-swept snow piled along horizontal sign tops.
-    if (sAsset.shape === 'wide' || sAsset.shape === 'small') {
-      addDriftSnowCap(signGroup, 0, sh * 0.5, 0, sw + 0.08, 0.38, 0.19);
-    }
+    addSnowLedge(signGroup, 0, sh * 0.5, 0, sw + 0.08, 0.38);
 
     parent.add(signGroup);
   }
 
-  function addClutterToBuilding(parent, x, topY, zOff, w, d, side, accentMat, buildingSlot) {
-    addDriftSnowCap(parent, x, topY, zOff, w + 0.24, d + 0.24);
+  const billboardAssets = signAssets.filter((s) => s.shape === 'tall' || s.shape === 'megaTall');
+  function placeHighBillboard(parent, faceX, side, y, z, asset, height) {
+    const sign = new THREE.Group();
+    sign.position.set(faceX - side * 2.3, y, z);
+    sign.rotation.y = -side * Math.PI / 3;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(3.2, height, 0.3), [
+      metalDetailMat, metalDetailMat, metalDetailMat, metalDetailMat, asset.mat, asset.mat,
+    ]);
+    sign.add(box);
+    addSnowLedge(sign, 0, height * 0.5, 0, 3.2, 0.3);
+    parent.add(sign);
+    const rear = new THREE.Vector3(0, 0, -0.15).applyQuaternion(sign.quaternion).add(sign.position);
+    const wall = new THREE.Vector3(faceX + side * 0.1, y, z);
+    const direction = wall.clone().sub(rear);
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.22, direction.length(), 0.22), metalDetailMat);
+    bracket.position.copy(rear).addScaledVector(direction, 0.5);
+    bracket.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    parent.add(bracket);
+  }
+
+  function addFacadeAccents(parent, x, bottom, top, z, w, d, side, round = false) {
+    const radius = w * 0.5;
+    const surface = (dz) => round
+      ? x - side * Math.sqrt(Math.max(0, radius * radius - dz * dz))
+      : x - side * w * 0.5;
+    const stripGeo = new THREE.BoxGeometry(0.07, (top - bottom) * 0.86, 0.085);
+    const squareGeo = new THREE.BoxGeometry(0.055, 0.3, 0.3);
+    for (const s of [-1, 1]) {
+      const dz = s * d * (round ? 0.32 : 0.46);
+      const strip = new THREE.Mesh(stripGeo, facadeLightMats[(s + (side > 0 ? 2 : 1)) % 3]);
+      strip.position.set(surface(dz) - side * 0.035, (bottom + top) * 0.5, z + dz);
+      parent.add(strip);
+    }
+    for (let i = 0; i < 3; i++) {
+      const dz = d * (-0.24 + i * 0.22);
+      const square = new THREE.Mesh(squareGeo, facadeLightMats[(i + (side > 0 ? 1 : 0)) % 3]);
+      square.position.set(surface(dz) - side * 0.035, bottom + (top - bottom) * (0.23 + i * 0.24), z + dz);
+      parent.add(square);
+    }
+  }
+
+  function buildTower(parent, x, z, w, d, h, side, type, mat, matIndex) {
+    const bottom = -18, top = bottom + h, faceX = x - side * w * 0.5;
+    if (type === 'stepped') {
+      const levels = [
+        { w, d, bottom, top: bottom + h * 0.42 },
+        { w: w * 0.84, d: d * 0.84, bottom: bottom + h * 0.42, top: bottom + h * 0.76 },
+        { w: w * 0.68, d: d * 0.67, bottom: bottom + h * 0.76, top },
+      ];
+      for (let i = 0; i < levels.length; i++) {
+        const level = levels[i];
+        const cx = faceX + side * level.w * 0.5;
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(level.w, level.top - level.bottom, level.d), mat);
+        mesh.position.set(cx, (level.top + level.bottom) * 0.5, z);
+        parent.add(mesh);
+        addFacadeAccents(parent, cx, level.bottom, level.top, z, level.w, level.d, side);
+        if (i < levels.length - 1) addDriftSnowCap(parent, cx, level.top, z, level.w + 0.24, level.d + 0.24, 0.35);
+      }
+      const upper = levels[2];
+      return { x: faceX + side * upper.w * 0.5, w: upper.w, d: upper.d, type };
+    }
+    if (type === 'cylinder') {
+      const radius = Math.min(w, d) * 0.5;
+      const cx = faceX + side * radius;
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, h, 32), roundBuildingMaterials[matIndex]);
+      tower.position.set(cx, bottom + h * 0.5, z);
+      parent.add(tower);
+      const collarGeo = new THREE.CylinderGeometry(radius + 0.18, radius + 0.18, 0.18, 32);
+      const slitGeo = new THREE.CylinderGeometry(radius + 0.025, radius + 0.025, 0.075, 12, 1, true,
+        -side * Math.PI / 2 - 0.38, 0.76);
+      for (let y = bottom + 4; y < top - 1; y += 5.5) {
+        const collar = new THREE.Mesh(collarGeo, wingMat);
+        collar.position.set(cx, y, z);
+        parent.add(collar);
+        const slit = new THREE.Mesh(slitGeo, facadeLightMats[0]);
+        slit.position.set(cx, y + 0.25, z);
+        parent.add(slit);
+      }
+      addFacadeAccents(parent, cx, bottom, top, z, radius * 2, radius * 2, side, true);
+      return { x: cx, w: radius * 2, d: radius * 2, type };
+    }
+    const tower = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, 0.45), mat);
+    tower.position.set(x, bottom + h * 0.5, z);
+    parent.add(tower);
+    addFacadeAccents(parent, x, bottom, top, z, w, d, side);
+    return { x, w, d, type };
+  }
+
+  function addClutterToBuilding(parent, x, topY, zOff, w, d, side, accentMat, buildingSlot, type) {
+    const round = type === 'cylinder';
+    addDriftSnowCap(parent, x, topY, zOff, w + 0.24, d + 0.24, 0.55, round);
 
     // Stepped upper penthouse + flush snow sheet
     const stepW = w * 0.64;
@@ -833,7 +894,7 @@ export function createWorld(scene) {
       );
     }
 
-    if (Math.random() < 0.78) {
+    if (type === 'monolith' || Math.random() < 0.78) {
       const antH = 3.5 + Math.random() * 4.5;
       const ax = x + (Math.random() - 0.5) * w * 0.25;
       const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, antH, 6), metalDetailMat);
@@ -846,9 +907,12 @@ export function createWorld(scene) {
     }
 
     const faceX = x - side * (w * 0.5);
+    const facadeXAt = (z) => round
+      ? x - side * Math.sqrt(Math.max(0, (w * 0.5) ** 2 - (z - zOff) ** 2))
+      : faceX;
 
     // Projecting mid-height wing block with thin flush snow sheet
-    if (Math.random() < 0.72) {
+    if (!round && Math.random() < 0.72) {
       const wingH = 12 + Math.random() * 14;
       const wingY = -10 + Math.random() * 10;
       const wingD = d * 0.52;
@@ -861,7 +925,7 @@ export function createWorld(scene) {
 
     // External vertical pipe along facade
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, topY + 18, 8), metalDetailMat);
-    pipe.position.set(faceX - side * 0.2, (-18 + topY) * 0.5, zOff + d * 0.38);
+    pipe.position.set(facadeXAt(zOff + d * 0.38) - side * 0.2, (-18 + topY) * 0.5, zOff + d * 0.38);
     parent.add(pipe);
 
     // Protruding balconies with railings + flush snow sheet + AC units
@@ -870,28 +934,37 @@ export function createWorld(scene) {
       const by = -6 + i * 10 + Math.random() * 4;
       if (by > topY - 3) continue;
       const bz = zOff + (Math.random() - 0.5) * 6;
+      const balconyFace = facadeXAt(bz);
       const balc = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.35, 4.0), metalDetailMat);
-      balc.position.set(faceX - side * 0.7, by, bz);
+      balc.position.set(balconyFace - side * 0.7, by, bz);
       parent.add(balc);
 
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 4.0), metalDetailMat);
-      rail.position.set(faceX - side * 1.4, by + 0.4, bz);
+      rail.position.set(balconyFace - side * 1.4, by + 0.4, bz);
       parent.add(rail);
 
-      addFlushSnowSheet(parent, faceX - side * 0.7, by + 0.175, bz, 1.52, 4.02, 0.14);
+      addFlushSnowSheet(parent, balconyFace - side * 0.7, by + 0.175, bz, 1.52, 4.02, 0.14);
 
       const acZ = zOff + (Math.random() - 0.5) * 7;
+      const acFace = facadeXAt(acZ);
       const ac = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.65, 0.95), metalDetailMat);
-      ac.position.set(faceX - side * 0.35, by + 2.4, acZ);
+      ac.position.set(acFace - side * 0.35, by + 2.4, acZ);
       parent.add(ac);
-      addFlushSnowSheet(parent, faceX - side * 0.35, by + 2.725, acZ, 0.78, 0.98, 0.1);
+      addFlushSnowSheet(parent, acFace - side * 0.35, by + 2.725, acZ, 0.78, 0.98, 0.1);
     }
 
     // Ten evenly spaced slots per side give each icon exactly two signs.
     const slot = (buildingSlot + (side > 0 ? 7 : 0)) % (SEGMENT_COUNT * 2);
     const slotsPerSide = SEGMENT_COUNT * 2;
     if (Math.floor((slot + 1) * 10 / slotsPerSide) > Math.floor(slot * 10 / slotsPerSide)) {
-      placeIconSign(parent, faceX, side, -2 + Math.random() * 20, zOff + (Math.random() - 0.5) * d * 0.65);
+      const iconZ = zOff + (Math.random() - 0.5) * d * 0.65;
+      placeIconSign(parent, facadeXAt(iconZ), side, -2 + Math.random() * 20, iconZ);
+    }
+
+    if ((buildingSlot + (side > 0 ? 1 : 0)) % 3 !== 1) {
+      const boardZ = zOff + d * 0.18;
+      const asset = billboardAssets[(buildingSlot + (side > 0 ? 2 : 0)) % billboardAssets.length];
+      placeHighBillboard(parent, facadeXAt(boardZ), side, topY - 11, boardZ, asset, 18);
     }
 
     // DENSE NEON SIGN CLUSTERS (3–4 signs per building at varied heights/depths)
@@ -900,10 +973,12 @@ export function createWorld(scene) {
       const sAsset = signAssets[Math.floor(Math.random() * signAssets.length)];
       const signY = -10.5 + s * 6.8 + (Math.random() - 0.5) * 4.5;
       if (signY > topY - 3) continue;
+      if ((sAsset.shape === 'wide' || sAsset.shape === 'small') && signY < 5
+          && (buildingSlot + s + (side > 0 ? 1 : 0)) % 2 === 0) continue;
       const signZ = zOff + (Math.random() - 0.5) * (d * 0.78);
       const angled = Math.random() < 0.25 ? (Math.random() - 0.5) * 0.35 : 0;
       const allowLight = s === 0 && (sAsset.shape === 'megaTall' || sAsset.shape === 'wide');
-      placeSign(parent, faceX, side, zOff, signY, signZ, sAsset, angled, allowLight);
+      placeSign(parent, facadeXAt(signZ), side, zOff, signY, signZ, sAsset, angled, allowLight);
     }
   }
 
@@ -942,18 +1017,16 @@ export function createWorld(scene) {
       for (let b = 0; b < 2; b++) {
         const w = 11 + Math.random() * 8;
         const d = 14 + Math.random() * 3.5;
-        const h = 42 + Math.random() * 34;
+        const type = ['stepped', 'cylinder', 'monolith'][(index * 2 + b + (side > 0 ? 1 : 0)) % 3];
+        const h = (type === 'monolith' ? 53 : type === 'cylinder' ? 47 : 42) + Math.random() * 34;
         const x = side * (17.5 + w * 0.5 + Math.random() * 2.5);
         const zOff = (b - 0.5) * 16.5;
 
-        const bMat = buildingMaterials[(index + b + (side > 0 ? 1 : 0)) % buildingMaterials.length];
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
-        mesh.position.set(x, -18 + h * 0.5, zOff);
-        seg.add(mesh);
-
+        const matIndex = (index + b + (side > 0 ? 1 : 0)) % buildingMaterials.length;
+        const tower = buildTower(seg, x, zOff, w, d, h, side, type, buildingMaterials[matIndex], matIndex);
         const topY = -18 + h;
         const accentMat = (index + b) % 2 === 0 ? cyanAccentMat : crimsonAccentMat;
-        addClutterToBuilding(seg, x, topY, zOff, w, d, side, accentMat, index * 2 + b);
+        addClutterToBuilding(seg, tower.x, topY, zOff, tower.w, tower.d, side, accentMat, index * 2 + b, tower.type);
       }
     }
 

@@ -43,6 +43,19 @@ const giftsVal = document.getElementById('gifts-val');
 const shieldFill = document.getElementById('shield-fill');
 const distVal = document.getElementById('dist-val');
 const calloutEl = document.getElementById('callout');
+const frostVignette = document.getElementById('frost-vignette');
+let frostFadeTimer;
+
+export function triggerFrostVignette() {
+  if (!frostVignette) return;
+  clearTimeout(frostFadeTimer);
+  frostVignette.style.transition = 'opacity 80ms ease-out';
+  frostVignette.style.opacity = '0.95';
+  frostFadeTimer = setTimeout(() => {
+    frostVignette.style.transition = 'opacity 1.3s ease-out';
+    frostVignette.style.opacity = '0';
+  }, 260);
+}
 
 const cdBazooka = document.getElementById('cd-bazooka');
 const cdCryo = document.getElementById('cd-cryo');
@@ -85,7 +98,10 @@ composer.addPass(new OutputPass());
 
 // --- Game Objects ---
 const world = createWorld(scene);
-const enemies = createEnemies(scene);
+const enemies = createEnemies(scene, {
+  onCrash: () => audio.droneCrash(),
+  onEnemyFire: () => audio.enemyZap(),
+});
 const sleigh = createSleigh();
 
 // --- Showcase Turntable Platform ---
@@ -118,7 +134,7 @@ function createTurntableGridTexture() {
   return tex;
 }
 
-const SHOWCASE_TURNTABLE_X = 3.55;
+const SHOWCASE_TURNTABLE_X = 3.9;
 const SHOWCASE_TURNTABLE_Y = 0.15;
 const SHOWCASE_TURNTABLE_Z = 0.15;
 const SHOWCASE_TURNTABLE_TILT = 0.22; // ~12.6 deg tilted toward the screen
@@ -179,7 +195,7 @@ function enterShowcase() {
   turntable.rotation.set(SHOWCASE_TURNTABLE_TILT, 0.65, 0);
   turntable.add(sleigh.root);
   sleigh.root.scale.setScalar(SHOWCASE_SLEIGH_SCALE);
-  sleigh.root.position.set(0, SHOWCASE_SLEIGH_Y, 0.95);
+  sleigh.root.position.set(0, SHOWCASE_SLEIGH_Y, 1.3);
   sleigh.root.rotation.set(0, 0, 0);
   sleigh.rig.position.y = 0;
   sleigh.setShowcaseMode(true);
@@ -224,6 +240,7 @@ const weapons = createWeapons(scene, world, enemies, sleigh, {
     audio.cryo();
     state.shake = Math.max(state.shake, 0.22);
     if (frozenCount > 0) {
+      triggerFrostVignette();
       const pts = frozenCount * 75;
       addScore(pts);
       showCallout(`CRYO FREEZE x${frozenCount} +${pts}`, 'cyan');
@@ -231,7 +248,8 @@ const weapons = createWeapons(scene, world, enemies, sleigh, {
   },
   onDropGift: () => {},
   onDroneDestroyed: (wasFrozen) => {
-    audio.boom();
+    audio.droneHit();
+    if (!enemies.lastHitDestroyed) return;
     state.dronesCleared++;
     const pts = Math.round((wasFrozen ? 150 : 100) * state.combo);
     addScore(pts);
@@ -303,9 +321,17 @@ muteBtn.addEventListener('click', () => {
 // --- Input ---
 const keys = new Set();
 let mouseLeftDown = false;
-let keyboardFireCooldown = 0;
+const BAZOOKA_COOLDOWN = 0.35;
+let bazookaCooldown = 0;
 let cameraRoll = 0;
 let cameraKick = 0;
+
+function fireBazooka() {
+  if (bazookaCooldown > 0) return false;
+  if (!weapons.fireBazooka()) return false;
+  bazookaCooldown = BAZOOKA_COOLDOWN;
+  return true;
+}
 
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -326,7 +352,6 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => {
   keys.clear();
   mouseLeftDown = false;
-  keyboardFireCooldown = 0;
 });
 
 canvas.addEventListener('mousedown', (e) => {
@@ -334,7 +359,7 @@ canvas.addEventListener('mousedown', (e) => {
   audio.init();
   if (e.button === 0) {
     mouseLeftDown = true;
-    weapons.fireBazooka();
+    fireBazooka();
   } else if (e.button === 2) {
     weapons.tossCryoGrenade();
   }
@@ -373,6 +398,7 @@ window.addEventListener('pointerup', endTurntableDrag);
 window.addEventListener('pointercancel', endTurntableDrag);
 
 function startGame() {
+  bazookaCooldown = 0;
   isDraggingTurntable = false;
   canvas.style.cursor = '';
   audio.init();
@@ -410,6 +436,7 @@ function startGame() {
 
 function triggerGameOver() {
   state.running = false;
+  audio.setDroneProximity(Infinity);
   mouseLeftDown = false;
 
   const key = state.difficulty === 'hard' ? BEST_HARD_KEY : BEST_EASY_KEY;
@@ -482,16 +509,16 @@ function animate() {
     sleigh.root.position.copy(state.sleighPos);
     sleigh.update(dt, state.sleighVel.x / 16, state.sleighVel.y / 11, forwardSpeed / 32);
 
-    keyboardFireCooldown = Math.max(0, keyboardFireCooldown - dt);
-    if (keys.has('KeyF') && keyboardFireCooldown === 0) {
-      if (weapons.fireBazooka()) keyboardFireCooldown = 0.3;
-    }
-    if (mouseLeftDown) {
-      weapons.fireBazooka();
-    }
+    bazookaCooldown = Math.max(0, bazookaCooldown - dt);
+    if (keys.has('KeyF') || mouseLeftDown) fireBazooka();
 
     world.update(dt, forwardSpeed, state.elapsed);
     enemies.update(dt, forwardSpeed, state.elapsed, state.sleighPos, state.difficulty);
+    let nearestDrone = Infinity;
+    for (const drone of enemies.drones) {
+      nearestDrone = Math.min(nearestDrone, drone.group.position.distanceTo(state.sleighPos));
+    }
+    audio.setDroneProximity(nearestDrone);
     weapons.update(dt, forwardSpeed, state.difficulty);
 
     if (state.comboTimer > 0) {

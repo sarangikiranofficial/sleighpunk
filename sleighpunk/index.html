@@ -12,502 +12,479 @@
       rel="stylesheet"
     />
     <style>
-      /* --- STITCH NEON-TUBE CYBERPUNK LANDING OVERRIDE --- */
       #start-screen {
+        --cyan: #00e1ff;
+        --mint: #2dff9a;
+        --scarlet: #ff2a4b;
+        --cut: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
         position: fixed;
         inset: 0;
-        pointer-events: none;
         z-index: 20;
-        padding: clamp(20px, 3vw, 38px);
         background: transparent;
-        overflow: visible;
+        pointer-events: none;
       }
-
-      /* Top-Left: Neon Sign + Left Action Stack */
+      #start-screen * { pointer-events: none; }
+      #start-screen button, #start-screen input { pointer-events: auto; }
       #start-screen .landing-top-left {
         position: absolute;
-        top: clamp(20px, 3vw, 36px);
-        left: clamp(20px, 3vw, 40px);
+        top: clamp(28px, 4vw, 60px);
+        left: clamp(20px, 3.5vw, 56px);
+        width: max-content;
+        max-width: calc(100vw - 40px);
         display: flex;
         flex-direction: column;
-        align-items: flex-start;
-        gap: clamp(18px, 2.6vh, 30px);
-        max-width: calc(100vw - 40px);
-        pointer-events: none;
+        align-items: stretch;
+        gap: 18px;
       }
-
-      /* Faint dark metal mounting grid rectangle behind the neon sign */
-      #start-screen .title-stack {
+      .neon-mounting-rig {
         position: relative;
-        display: inline-flex;
-        flex-direction: column;
-        align-items: flex-end;
-        padding: 18px 26px 26px 22px;
-        margin: 0;
-        overflow: visible;
         isolation: isolate;
-      }
-
-      #start-screen .neon-rack {
-        position: absolute;
-        inset: 0;
-        z-index: 0;
-        pointer-events: none;
-        border: 1px solid rgba(110, 145, 190, 0.22);
+        padding: 18px 22px 16px;
+        border: 1px solid rgba(0, 225, 255, 0.6);
         background:
-          linear-gradient(180deg, rgba(6, 10, 24, 0.42) 0%, rgba(5, 8, 20, 0.26) 100%),
-          repeating-linear-gradient(
-            90deg,
-            transparent 0 46px,
-            rgba(120, 155, 200, 0.14) 46px 47.5px
-          ),
-          repeating-linear-gradient(
-            180deg,
-            transparent 0 28px,
-            rgba(120, 155, 200, 0.11) 28px 29px
-          );
-        box-shadow:
-          inset 0 0 28px rgba(0, 0, 0, 0.55),
-          0 8px 32px rgba(0, 0, 0, 0.35);
+          linear-gradient(160deg, rgba(17, 25, 42, 0.8), rgba(6, 10, 24, 0.65)),
+          repeating-linear-gradient(90deg, transparent 0 23px, rgba(140, 177, 210, 0.16) 23px 24px),
+          repeating-linear-gradient(0deg, transparent 0 23px, rgba(140, 177, 210, 0.16) 23px 24px);
+        box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45);
       }
-
-      /* Corner brackets on metal rack */
-      #start-screen .neon-rack::before,
-      #start-screen .neon-rack::after {
-        content: '';
+      .neon-mounting-rig .neon-rod {
         position: absolute;
-        width: 14px;
-        height: 14px;
-        border-color: rgba(0, 225, 255, 0.42);
-        border-style: solid;
-      }
-      #start-screen .neon-rack::before {
-        top: -1px;
-        left: -1px;
-        border-width: 2px 0 0 2px;
-      }
-      #start-screen .neon-rack::after {
-        bottom: -1px;
-        right: -1px;
-        border-width: 0 2px 2px 0;
-        border-color: rgba(255, 42, 75, 0.5);
-      }
-
-      /* Thin vertical mounting rods */
-      #start-screen .neon-rod {
-        position: absolute;
-        top: -10px;
-        bottom: -8px;
+        bottom: 100%;
         width: 2px;
-        background: linear-gradient(
-          180deg,
-          rgba(160, 185, 215, 0.12) 0%,
-          rgba(42, 56, 82, 0.72) 50%,
-          rgba(160, 185, 215, 0.12) 100%
-        );
-        box-shadow: 1px 0 2px rgba(0, 0, 0, 0.65);
+        height: 100vh;
+        background: linear-gradient(90deg, #304c62, #91bdd2, #243b50);
+        z-index: -1;
       }
-      #start-screen .neon-rod.r1 { left: 16%; }
-      #start-screen .neon-rod.r2 { left: 42%; }
-      #start-screen .neon-rod.r3 { left: 68%; }
-      #start-screen .neon-rod.r4 { left: 88%; }
-
-      /* Massive Hollow Neon-Tube Title: SLEIGH */
-      #start-screen .sleigh-title {
+      .neon-rod.r1 { left: 13%; }
+      .neon-rod.r2 { left: 38%; }
+      .neon-rod.r3 { left: 67%; }
+      .neon-rod.r4 { left: 89%; }
+      .rig-status {
+        font: 700 10px ui-monospace, Consolas, monospace;
+        letter-spacing: 0.13em;
+        color: #9bbdd1;
+        margin-bottom: 12px;
+      }
+      .tube-sleigh, .neon-tube-punk, .tube-down { font-family: 'Orbitron', 'Segoe UI', sans-serif; font-weight: 900; color: transparent; }
+      .tube-sleigh {
+        font-size: clamp(4.8rem, 8.5vw, 7.8rem);
+        line-height: 0.98;
+        letter-spacing: 0.025em;
+        color: rgba(230, 252, 255, 0.25);
+        -webkit-text-stroke: 4px #ffffff;
+        text-shadow: 0 0 10px #ffffff, 0 0 22px #00e1ff, 0 0 48px #00e1ff, 0 0 80px rgba(0, 225, 255, 0.7);
+        animation: tube-flicker 6.8s infinite;
+      }
+      .neon-tube-punk {
+        display: block;
+        width: max-content;
         position: relative;
         z-index: 2;
-        margin: 0;
-        padding: 0 6px;
-        font-family: 'Orbitron', sans-serif;
-        font-size: clamp(4.5rem, 10vw, 8.5rem);
-        font-weight: 900;
-        line-height: 0.9;
-        letter-spacing: 0.055em;
-        color: transparent;
-        -webkit-text-stroke: 2.5px rgba(235, 253, 255, 0.96);
-        text-shadow:
-          0 0 6px rgba(255, 255, 255, 0.85),
-          0 0 14px rgba(0, 225, 255, 0.95),
-          0 0 32px rgba(0, 225, 255, 0.72),
-          0 0 62px rgba(0, 180, 255, 0.45);
-        filter:
-          drop-shadow(0 0 8px rgba(0, 225, 255, 0.8))
-          drop-shadow(0 0 22px rgba(0, 225, 255, 0.42));
-        white-space: nowrap;
-        animation: stitchNeonFlicker 4.6s infinite;
-      }
-
-      /* Hollow Neon-Tube Subtitle: PUNK */
-      #start-screen .punk-sub {
-        position: relative;
-        z-index: 3;
-        right: auto;
-        bottom: auto;
-        margin-top: -0.18em;
-        margin-right: 0.08em;
-        padding: 0 4px;
-        font-family: 'Orbitron', sans-serif;
-        font-size: clamp(2.1rem, 4.4vw, 3.8rem);
-        font-weight: 900;
-        font-style: normal;
-        line-height: 0.95;
-        letter-spacing: 0.16em;
-        color: transparent;
-        -webkit-text-stroke: 2px rgba(255, 232, 236, 0.96);
+        margin: -0.35em 0.1em 0 auto;
+        font-size: clamp(2.4rem, 4.2vw, 3.8rem);
+        line-height: 1;
+        letter-spacing: 0.13em;
         transform: skewX(-8deg);
-        text-shadow:
-          0 0 5px rgba(255, 255, 255, 0.8),
-          0 0 12px rgba(255, 42, 75, 0.95),
-          0 0 28px rgba(255, 42, 75, 0.72),
-          0 0 52px rgba(255, 20, 60, 0.48);
-        filter:
-          drop-shadow(0 0 7px rgba(255, 42, 75, 0.82))
-          drop-shadow(0 0 18px rgba(255, 42, 75, 0.4));
-        white-space: nowrap;
-        animation: punkNeonFlicker 5s infinite;
+        color: rgba(255, 225, 231, 0.2);
+        -webkit-text-stroke: 3px #fff5f7;
+        text-shadow: 0 0 8px #ffffff, 0 0 20px #ff2a4b, 0 0 42px #ff2a4b, 0 0 65px rgba(255, 42, 75, 0.7);
+        animation: tube-flicker 8.1s 1s infinite;
       }
-
-      @keyframes stitchNeonFlicker {
-        0%, 88%, 92%, 95%, 100% {
-          opacity: 1;
-          transform: translate(0, 0);
-          text-shadow:
-            0 0 6px rgba(255, 255, 255, 0.85),
-            0 0 14px rgba(0, 225, 255, 0.95),
-            0 0 32px rgba(0, 225, 255, 0.72),
-            0 0 62px rgba(0, 180, 255, 0.45);
-        }
-        89% {
-          opacity: 0.72;
-          transform: translate(-2px, 0.5px);
-          text-shadow:
-            -3px 0 rgba(255, 42, 75, 0.65),
-            3px 0 rgba(0, 225, 255, 0.95),
-            0 0 18px rgba(0, 225, 255, 0.55);
-        }
-        90.5% {
-          opacity: 1;
-          transform: translate(2px, -0.5px);
-          text-shadow:
-            2px 0 rgba(255, 42, 75, 0.5),
-            -2px 0 rgba(0, 225, 255, 0.95),
-            0 0 38px rgba(0, 225, 255, 0.85);
-        }
-        93.5% {
-          opacity: 0.82;
-          transform: translate(0, 0);
-        }
+      @keyframes tube-flicker {
+        0%, 89%, 92%, 95%, 100% { opacity: 1; }
+        90%, 94% { opacity: 0.72; }
+        91% { opacity: 0.94; }
       }
-
-      @keyframes punkNeonFlicker {
-        0%, 83%, 86%, 100% {
-          opacity: 1;
-          transform: skewX(-8deg) translate(0, 0);
-          text-shadow:
-            0 0 5px rgba(255, 255, 255, 0.8),
-            0 0 12px rgba(255, 42, 75, 0.95),
-            0 0 28px rgba(255, 42, 75, 0.72),
-            0 0 52px rgba(255, 20, 60, 0.48);
-        }
-        84% {
-          opacity: 0.55;
-          transform: skewX(-8deg) translate(1.5px, 0);
-        }
-        84.8% {
-          opacity: 0.95;
-          transform: skewX(-8deg) translate(-1px, 0);
-        }
-        85.3% {
-          opacity: 0.68;
-          transform: skewX(-8deg) translate(0, 0);
-        }
-      }
-
-      /* Left Action Stack */
-      #start-screen .left-stack {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 14px;
-        pointer-events: auto;
-      }
-
-      #start-screen .mode-selector {
-        display: flex;
-        gap: 12px;
-      }
-
-      #start-screen .mode-btn {
-        pointer-events: auto;
-        font-family: 'Orbitron', sans-serif;
-        font-size: 0.78rem;
-        font-weight: 900;
-        letter-spacing: 0.2em;
-        padding: 10px 26px;
-        min-width: 112px;
-        background: rgba(8, 12, 28, 0.76);
-        color: #8ea4cf;
-        border: 1px solid rgba(142, 164, 207, 0.35);
-        cursor: pointer;
-        clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
-        backdrop-filter: blur(6px);
-        transition: all 0.14s ease;
-      }
-
-      #start-screen .mode-btn:hover {
-        color: #ffffff;
-        border-color: rgba(255, 255, 255, 0.6);
-      }
-
-      #start-screen .mode-btn.easy.active {
-        color: #2dff9a;
-        border: 2px solid #2dff9a;
-        background: rgba(45, 255, 154, 0.14);
-        box-shadow: 0 0 18px rgba(45, 255, 154, 0.4), inset 0 0 12px rgba(45, 255, 154, 0.12);
-        text-shadow: 0 0 8px rgba(45, 255, 154, 0.65);
-      }
-
-      #start-screen .mode-btn.hard.active {
-        color: #ff2a4b;
-        border: 2px solid #ff2a4b;
-        background: rgba(255, 42, 75, 0.15);
-        box-shadow: 0 0 18px rgba(255, 42, 75, 0.45), inset 0 0 12px rgba(255, 42, 75, 0.14);
-        text-shadow: 0 0 8px rgba(255, 42, 75, 0.65);
-      }
-
-      /* Glowing cyan/red neon chamfered frame around PLAY button */
-      #start-screen .play-btn-frame {
+      #start-screen .left-stack { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+      .arcade-btn {
+        --cut: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
         position: relative;
-        display: inline-flex;
-        padding: 2px;
-        background: linear-gradient(105deg, #00e1ff 0%, #00e1ff 42%, #ff2a4b 100%);
-        clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
-        filter:
-          drop-shadow(0 0 10px rgba(0, 225, 255, 0.55))
-          drop-shadow(0 0 16px rgba(255, 42, 75, 0.35));
-        transition: transform 0.15s ease, filter 0.15s ease;
-      }
-
-      #start-screen .play-btn-frame:hover {
-        transform: translateX(5px) scale(1.02);
-        filter:
-          drop-shadow(0 0 16px rgba(0, 225, 255, 0.8))
-          drop-shadow(0 0 24px rgba(255, 42, 75, 0.65));
-      }
-
-      #start-screen #start-btn.chamfer-play-btn {
-        pointer-events: auto;
-        position: relative;
-        min-width: 260px;
-        height: 64px;
-        padding: 0 38px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-        font-family: 'Orbitron', sans-serif;
-        font-size: 1.5rem;
-        font-weight: 900;
-        letter-spacing: 0.2em;
-        color: #f4fdff;
-        border: none;
+        isolation: isolate;
+        overflow: hidden;
+        clip-path: var(--cut);
+        border: 0;
+        background: linear-gradient(105deg, #ff2a4b, #8b91c4 50%, #00e1ff);
+        color: #eaffff;
         cursor: pointer;
-        background:
-          repeating-linear-gradient(
-            180deg,
-            rgba(255, 255, 255, 0.055) 0px,
-            rgba(255, 255, 255, 0.055) 1px,
-            transparent 1px,
-            transparent 4px
-          ),
-          linear-gradient(105deg, rgba(0, 225, 255, 0.22) 0%, rgba(7, 14, 34, 0.92) 48%, rgba(255, 42, 75, 0.24) 100%);
-        clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
-        box-shadow: none;
-        text-shadow:
-          0 0 10px rgba(0, 225, 255, 0.85),
-          2px 0 10px rgba(255, 42, 75, 0.45);
-        transition: background 0.15s ease, color 0.15s ease;
+        font: 900 16px 'Orbitron', 'Segoe UI', sans-serif;
+        letter-spacing: 0.12em;
+        text-align: left;
+        padding: 0 24px;
       }
-
-      #start-screen #start-btn.chamfer-play-btn:hover {
-        transform: none;
-        color: #ffffff;
-        background:
-          repeating-linear-gradient(
-            180deg,
-            rgba(255, 255, 255, 0.08) 0px,
-            rgba(255, 255, 255, 0.08) 1px,
-            transparent 1px,
-            transparent 4px
-          ),
-          linear-gradient(105deg, rgba(0, 225, 255, 0.42) 0%, rgba(16, 20, 44, 0.9) 48%, rgba(255, 42, 75, 0.45) 100%);
+      .arcade-btn::before, .arcade-btn::after {
+        content: '';
+        position: absolute;
+        inset: 1px;
+        clip-path: var(--cut);
+        z-index: -1;
       }
-
-      #start-screen #start-btn .play-chevrons {
-        color: #00e1ff;
-        text-shadow: 0 0 10px #00e1ff;
-        letter-spacing: -0.05em;
+      .arcade-btn::before { background: #101828; }
+      .arcade-btn::after {
+        background: linear-gradient(100deg, #2dff9a, #00e1ff);
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform 220ms ease;
       }
-
-      /* Monospace BEST score readouts */
+      .arcade-btn:hover::after, .arcade-btn:focus-visible::after { transform: scaleX(1); }
+      .arcade-btn:hover, .arcade-btn:focus-visible { color: #071521; }
+      .arcade-btn:focus-visible, #start-screen button:focus-visible, #start-screen input:focus-visible {
+        outline: 2px solid #f4feff;
+        outline-offset: 3px;
+      }
+      #start-btn { min-width: 320px; height: 72px; padding-left: 48px; font-size: 24px; color: #dffaff; }
+      #start-btn:hover, #start-btn:focus-visible { color: #071521; }
+      #start-btn .hazard-strip {
+        position: absolute;
+        left: 12px;
+        top: 12px;
+        bottom: 12px;
+        width: 20px;
+        background: repeating-linear-gradient(135deg, #2dff9a 0 6px, #142d32 6px 12px);
+      }
       #start-screen .best-scores {
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-        margin-top: 2px;
+        border: 1px solid #52889d;
+        background: rgba(10, 19, 30, 0.86);
+        padding: 10px 14px;
+        color: #2dff9a;
+        font: 700 16px ui-monospace, Consolas, monospace;
+        letter-spacing: 0.06em;
+        display: grid;
+        gap: 4px;
       }
-
-      #start-screen .prev-score {
-        font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
-        font-size: 0.85rem;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        color: #b7ccf0;
-        padding-left: 2px;
-        text-shadow: 0 0 10px rgba(0, 225, 255, 0.25);
+      .ticker-label { color: #a8c9dd; font-size: 14px; letter-spacing: 0.16em; }
+      #start-screen .mode-selector { display: flex; gap: 8px; }
+      #start-screen .mode-btn {
+        padding: 11px 20px;
+        border: 1px solid #466779;
+        background: rgba(10, 19, 30, 0.85);
+        color: #a8c9dd;
+        font: 700 14px 'Orbitron', sans-serif;
+        letter-spacing: 0.1em;
+        cursor: pointer;
       }
-
-      #start-screen #best-easy-readout {
-        color: rgba(45, 255, 154, 0.9);
-        text-shadow: 0 0 8px rgba(45, 255, 154, 0.22);
-      }
-
-      #start-screen #best-hard-readout {
-        color: rgba(255, 102, 125, 0.92);
-        text-shadow: 0 0 8px rgba(255, 42, 75, 0.25);
-      }
-
-      /* Top-Center-Right: Mission Blurb with thin vertical crimson bar */
+      #start-screen .mode-btn.active { color: #2dff9a; border-color: #2dff9a; }
+      #start-screen .mode-btn.hard.active { color: #ff2a4b; border-color: #ff2a4b; }
       #start-screen .mission-blurb {
         position: absolute;
-        top: clamp(24px, 3.2vw, 40px);
-        left: 56%;
-        right: auto;
+        top: clamp(28px, 4vw, 60px);
+        left: 55%;
+        width: min(26vw, 340px);
+        border-left: 2px solid #ff2a4b;
+        padding: 12px 16px;
+        background: rgba(5, 7, 17, 0.82);
+        backdrop-filter: blur(6px);
         transform: none;
-        max-width: min(360px, 30vw);
-        border-left: 3px solid #ff2a4b;
-        padding: 6px 14px;
-        font-family: 'Rajdhani', sans-serif;
-        font-size: 1rem;
-        font-weight: 500;
-        line-height: 1.38;
-        color: #e4eeff;
-        background: linear-gradient(90deg, rgba(6, 9, 24, 0.62) 0%, rgba(6, 9, 24, 0.18) 85%, transparent 100%);
-        box-shadow: -3px 0 14px -4px rgba(255, 42, 75, 0.7);
-        pointer-events: none;
+        color: #f2f6ff;
+        font: 500 16px/1.4 'Rajdhani', sans-serif;
       }
-
       #start-screen .mission-prefix {
-        font-family: 'Orbitron', sans-serif;
-        font-size: 0.72rem;
-        font-weight: 900;
-        color: #ff2a4b;
-        letter-spacing: 0.14em;
-        margin-right: 6px;
-        text-shadow: 0 0 8px rgba(255, 42, 75, 0.55);
+        display: block;
+        color: #ff6177;
+        font: 700 14px ui-monospace, Consolas, monospace;
+        letter-spacing: 0.1em;
+        margin-bottom: 4px;
       }
-
-      /* Top-Right: Sharp square Settings gear button + Audio modal */
       #start-screen .landing-top-right {
         position: absolute;
-        top: clamp(20px, 3vw, 36px);
-        right: clamp(20px, 3vw, 40px);
+        top: clamp(28px, 4vw, 60px);
+        right: clamp(20px, 3.5vw, 56px);
         display: flex;
         flex-direction: column;
         align-items: flex-end;
         gap: 10px;
-        pointer-events: auto;
       }
-
       #start-screen .gear-btn {
-        pointer-events: auto;
         width: 46px;
         height: 46px;
-        border-radius: 0;
+        display: grid;
+        place-items: center;
+        border: 0;
+        clip-path: var(--cut);
+        --cut: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+        background: #142739;
+        color: #00e1ff;
+        cursor: pointer;
+      }
+      #start-screen .gear-btn:hover { background: #20465a; }
+      #start-screen .audio-panel {
+        width: min(320px, calc(100vw - 40px));
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 18px;
+        background: #101a2b;
+        border: 1px solid #44869c;
+        clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+      }
+      #start-screen .audio-row {
         display: flex;
         align-items: center;
-        justify-content: center;
-        background: rgba(8, 13, 30, 0.82);
-        color: #00e1ff;
-        border: 1.5px solid rgba(0, 225, 255, 0.72);
-        box-shadow: 0 0 14px rgba(0, 225, 255, 0.25), inset 0 0 10px rgba(0, 225, 255, 0.1);
-        cursor: pointer;
-        backdrop-filter: blur(6px);
-        transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.2s ease;
+        gap: 9px;
+        color: #c3dbea;
+        font: 700 11px ui-monospace, Consolas, monospace;
       }
-
-      #start-screen .gear-btn:hover {
-        background: rgba(0, 225, 255, 0.2);
-        box-shadow: 0 0 20px rgba(0, 225, 255, 0.5);
-        transform: rotate(30deg);
-      }
-
-      #start-screen .audio-panel {
-        pointer-events: auto;
-        background: rgba(8, 12, 28, 0.92);
-        border: 1px solid rgba(0, 225, 255, 0.55);
-        box-shadow: 0 0 24px rgba(0, 225, 255, 0.2);
-        padding: 14px 18px;
-        width: 268px;
-      }
-
-      /* Bottom-Left (fixed): Neon-edged Keycap Strip */
+      #start-screen .audio-row input { min-width: 0; flex: 1; accent-color: #00e1ff; }
+      #start-screen .toggle-pill { border: 1px solid #2dff9a; background: transparent; color: #2dff9a; padding: 4px 10px; cursor: pointer; }
       #start-screen .landing-bottom-left {
-        position: fixed;
-        bottom: clamp(18px, 2.8vh, 30px);
-        left: clamp(20px, 3vw, 40px);
-        pointer-events: none;
+        position: absolute;
+        left: clamp(20px, 3.5vw, 56px);
+        bottom: 24px;
       }
-
       #start-screen .keycap-strip {
-        display: inline-flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: repeat(2, max-content);
+        gap: 7px;
+        padding: 0;
+        background: none;
+        border: 0;
+      }
+      #start-screen .keycap-strip > span:not(.sep) {
+        border: 1px solid #397d85;
+        background: rgba(9, 21, 32, 0.85);
+        padding: 5px 8px;
+        color: #cce4e8;
+        font: 700 14px ui-monospace, Consolas, monospace;
+        text-transform: uppercase;
+        clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+      }
+      #start-screen .keycap-strip .sep { display: none; }
+      #start-screen kbd { color: #2dff9a; border: 0; background: none; padding: 0; margin: 0 4px 0 0; font: inherit; }
+      #frost-vignette {
+        position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0;
+        mix-blend-mode: screen;
+        background-image: url('/textures/frost.png'),
+          radial-gradient(ellipse at top left, #d8faff 0%, #299dc8 12%, transparent 36%),
+          radial-gradient(ellipse at top right, #d8faff 0%, #299dc8 12%, transparent 36%),
+          radial-gradient(ellipse at bottom left, #d8faff 0%, #299dc8 12%, transparent 36%),
+          radial-gradient(ellipse at bottom right, #d8faff 0%, #299dc8 12%, transparent 36%);
+        background-size: cover; background-position: center; background-repeat: no-repeat;
+        transition: opacity 1.3s ease-out;
+      }
+      #gameover-screen {
+        position: fixed; inset: 0; z-index: 30;
+        display: flex; align-items: center; justify-content: flex-start;
+        padding: clamp(24px, 8vw, 140px);
+        background: repeating-linear-gradient(0deg, rgba(135, 175, 255, 0.035) 0 1px, transparent 1px 5px),
+          linear-gradient(100deg, rgba(9, 10, 34, 0.96), rgba(15, 16, 49, 0.79));
+        backdrop-filter: none;
+      }
+      #gameover-screen .gameover-content { width: min(700px, 100%); }
+      #gameover-screen .neon-mounting-rig { padding: 22px; border-color: rgba(255, 42, 75, 0.45); }
+      #gameover-screen .rig-status { color: #ff8192; }
+      .tube-down {
+        font-size: clamp(34px, 6.5vw, 88px);
+        line-height: 1.05;
+        letter-spacing: 0.035em;
+        -webkit-text-stroke: 3px #ff2a4b;
+        text-shadow: 0 0 5px #ff2a4b, 0 0 16px #ff2a4b, 0 0 30px rgba(255, 42, 75, 0.65);
+        animation: tube-flicker 4.3s infinite;
+      }
+      #gameover-screen .stats-row {
+        display: flex; flex-wrap: wrap; justify-content: flex-start;
+        margin: 28px 0; gap: 0;
+        font-family: ui-monospace, Consolas, monospace;
+      }
+      #gameover-screen .stats-row > div { padding: 0 24px; border-left: 1px solid #40576f; }
+      #gameover-screen .stats-row > div:first-child { padding-left: 0; border: 0; }
+      #gameover-screen .hud-label, #gameover-screen .hud-value { font-family: ui-monospace, Consolas, monospace; }
+      #gameover-screen .hud-label { color: #a8b9d2; letter-spacing: 0.14em; }
+      #gameover-screen .gameover-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+      #gameover-screen .gameover-actions { justify-content: flex-start; }
+      #gameover-screen .arcade-btn { min-height: 48px; }
+      #gameover-screen #restart-btn { background: #ff2a4b; }
+      #gameover-screen #menu-btn { background: #00e1ff; }
+      @media (max-width: 850px) {
+        #start-screen .mission-blurb { left: auto; right: 20px; top: 94px; width: 230px; }
+      }
+      @media (max-width: 740px) {
+        #start-screen { display: flex; flex-direction: column; align-items: flex-start; padding: 20px; gap: 12px; }
+        #start-screen .landing-top-left { position: relative; top: auto; left: auto; width: min(410px, calc(100vw - 82px)); gap: 10px; }
+        #start-screen .neon-mounting-rig { padding: 12px; }
+        #start-screen .tube-sleigh { font-size: clamp(2.3rem, 11vw, 4.8rem); -webkit-text-stroke-width: 2px; }
+        #start-screen .neon-tube-punk { font-size: clamp(1.8rem, 6vw, 2.4rem); }
+        #start-btn { min-width: 0; height: 54px; }
+        #start-screen .mission-blurb { position: relative; top: auto; left: auto; right: auto; width: min(350px, 100%); }
+        #start-screen .landing-top-right { top: 20px; right: 16px; }
+        #start-screen .landing-bottom-left { left: 20px; bottom: 12px; }
+        #gameover-screen .stats-row > div { padding: 0 10px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tube-sleigh, .neon-tube-punk, .tube-down { animation: none; }
+        .arcade-btn::after { transition: none; }
+      }
+      /* Home sign and instrument panel */
+      #start-screen {
+        background: repeating-linear-gradient(0deg, rgba(44, 114, 154, 0.1) 0 1px, transparent 1px 4px),
+          linear-gradient(90deg, rgba(3, 8, 16, 0.65), rgba(3, 8, 16, 0.32) 65%, rgba(3, 8, 16, 0.15));
+      }
+      #start-screen .landing-top-left {
+        top: clamp(16px, 2.4vw, 42px);
+        left: clamp(16px, 2.7vw, 48px);
+        width: min(61.2vw, 1050px);
+        gap: clamp(12px, 1.6vw, 24px);
+      }
+      #start-screen .neon-mounting-rig {
+        padding: clamp(10px, 1.8vw, 30px);
+        border-color: rgba(0, 225, 255, 0.28);
+        background: repeating-linear-gradient(90deg, transparent 0 16px, rgba(46, 137, 161, 0.12) 16px 17px),
+          repeating-linear-gradient(0deg, transparent 0 16px, rgba(46, 137, 161, 0.12) 16px 17px),
+          rgba(4, 16, 25, 0.78);
+        box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.35), 0 0 16px rgba(0, 225, 255, 0.08);
+      }
+      #start-screen .neon-rod { width: 2px; opacity: 0.7; }
+      #start-screen .rig-status {
+        color: #2dffba;
+        font-size: clamp(8px, 0.85vw, 13px);
+        margin-bottom: 0.7em;
+      }
+      #start-screen .rig-status::before { content: '■ '; color: #2dff9a; }
+      #start-screen .tube-sleigh {
+        font-size: clamp(3rem, 11.4vw, 13rem);
+        line-height: 0.95;
+        letter-spacing: -0.025em;
+        color: rgba(220, 251, 255, 0.92);
+        -webkit-text-stroke: 2px #f4feff;
+        text-shadow: 0 0 4px #ffffff, 0 0 12px #00e1ff, 0 0 28px #00e1ff, 0 0 52px rgba(0, 225, 255, 0.8);
+      }
+      #start-screen .neon-tube-punk {
+        font-size: clamp(1.8rem, 5.1vw, 5.8rem);
+        margin: -0.2em 0.08em 0 auto;
+        color: #fff0f3;
+        -webkit-text-stroke: 2px #ffb9c5;
+        text-shadow: 0 0 5px #fff, 0 0 12px #ff2a4b, 0 0 28px #ff2a4b;
+      }
+      #start-screen .left-stack { width: min(100%, clamp(195px, 22vw, 340px)); gap: 9px; }
+      #start-btn { min-width: 0; height: clamp(44px, 5vw, 72px); font-size: clamp(16px, 2vw, 26px); color: #00e1ff; }
+      #start-btn .hazard-strip { top: 9px; bottom: 9px; left: 10px; width: 14px; }
+      #start-btn .play-bolt { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: #ff2a4b; }
+      #start-screen .best-scores {
+        padding: 7px 10px;
+        font-size: clamp(9px, 0.95vw, 14px);
+        letter-spacing: 0.02em;
+        border-color: #18566a;
+        background: rgba(4, 12, 20, 0.85);
+        gap: 3px;
+        grid-template-columns: auto 1fr;
         align-items: center;
-        gap: 10px;
-        background: rgba(7, 11, 26, 0.78);
-        border: 1px solid rgba(0, 225, 255, 0.45);
-        box-shadow: 0 0 18px rgba(0, 225, 255, 0.16), inset 0 0 12px rgba(0, 225, 255, 0.06);
-        padding: 10px 18px;
-        font-family: 'Rajdhani', sans-serif;
-        font-size: 0.95rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        color: #d8e7ff;
-        backdrop-filter: blur(6px);
       }
-
-      #start-screen .keycap-strip .sep {
-        color: rgba(0, 225, 255, 0.55);
-        font-weight: 700;
-        margin: 0 2px;
+      #start-screen .ticker-label { font-size: inherit; color: #a9b9cd; grid-row: span 2; }
+      #start-screen .prev-score { color: #2dff9a; text-align: right; white-space: nowrap; }
+      #start-screen .mission-blurb {
+        top: clamp(20px, 3.4vw, 54px);
+        left: 65.5%;
+        width: 25%;
+        padding: 2px 10px;
+        background: rgba(5, 7, 17, 0.55);
+        font: 700 clamp(11px, 1.05vw, 17px)/1.4 ui-monospace, Consolas, monospace;
       }
-
-      #start-screen .keycap-strip kbd {
-        display: inline-block;
-        padding: 2px 7px;
-        font-family: 'Orbitron', sans-serif;
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        color: #00e1ff;
-        background: rgba(0, 225, 255, 0.12);
-        border: 1px solid rgba(0, 225, 255, 0.65);
-        box-shadow: 0 0 8px rgba(0, 225, 255, 0.25);
-        margin-right: 5px;
+      #start-screen .mission-prefix { display: inline; font: inherit; letter-spacing: normal; }
+      #start-screen .landing-top-right { top: clamp(16px, 2.4vw, 42px); right: clamp(16px, 2.7vw, 48px); }
+      #start-screen .gear-btn { width: 34px; height: 34px; background: #0a2531; border: 1px solid #00e1ff; }
+      #start-screen .gear-btn svg { width: 18px; height: 18px; }
+      #start-screen .audio-panel .mode-selector { display: flex; gap: 8px; }
+      #start-screen .audio-panel .mode-btn { padding: 7px 10px; font-size: 11px; }
+      #start-screen .panel-label { color: #83c6d5; font: 700 11px ui-monospace, Consolas, monospace; letter-spacing: 0.1em; }
+      #start-screen .audio-panel .keycap-strip { grid-template-columns: 1fr 1fr; gap: 5px; }
+      #start-screen .audio-panel .keycap-strip > span { font-size: 10px; padding: 4px; }
+      @media (max-width: 740px) {
+        #start-screen { display: block; padding: 0; }
+        #start-screen .landing-top-left { position: absolute; top: 16px; left: 16px; width: calc(100vw - 72px); gap: 12px; }
+        #start-screen .tube-sleigh { font-size: clamp(2.1rem, 11.1vw, 5rem); }
+        #start-screen .neon-tube-punk { font-size: clamp(1.4rem, 5vw, 2.5rem); }
+        #start-screen .mission-blurb { position: absolute; top: auto; bottom: 16px; left: 16px; width: min(360px, calc(100vw - 32px)); }
+        #start-screen .landing-top-right { top: 16px; right: 12px; }
       }
-
-      @media (max-width: 1120px) {
-        #start-screen .mission-blurb {
-          top: auto;
-          bottom: 84px;
-          left: clamp(20px, 3vw, 40px);
-          max-width: 420px;
-        }
+      #start-screen { background: transparent; }
+      #start-screen .landing-top-left {
+        top: 6.2%; left: 3%; width: min(50.5vw, 1050px); gap: clamp(14px, 1.5vw, 26px);
       }
+      #start-screen .neon-mounting-rig {
+        padding: clamp(16px, 2.4vw, 44px);
+        background: repeating-linear-gradient(90deg, transparent 0 31px, rgba(52, 135, 162, 0.12) 31px 32px),
+          repeating-linear-gradient(0deg, transparent 0 31px, rgba(52, 135, 162, 0.12) 31px 32px),
+          rgba(4, 16, 25, 0.38);
+      }
+      #start-screen .tube-sleigh {
+        font-size: clamp(3rem, 9.3vw, 11.5rem);
+        line-height: 0.98; letter-spacing: 0.015em;
+        color: rgba(220, 251, 255, 0.9);
+        -webkit-text-stroke: 3px #f4feff;
+        text-shadow: 0 0 6px #fff, 0 0 18px #00e1ff, 0 0 38px #00e1ff, 0 0 65px rgba(0, 225, 255, 0.7);
+      }
+      #start-screen .neon-tube-punk { font-size: clamp(1.8rem, 4vw, 5rem); margin-top: -0.1em; }
+      #start-screen .left-stack { width: min(100%, clamp(240px, 21vw, 405px)); gap: clamp(12px, 1.2vw, 24px); }
+      #start-screen .left-stack .mode-selector { display: flex; gap: 12px; }
+      #start-screen .left-stack .mode-btn { flex: 1; font-size: clamp(13px, 1.3vw, 24px); padding: 12px 16px; }
+      #start-screen .left-stack .mode-btn.easy.active { background: rgba(45, 255, 154, 0.12); }
+      #start-screen .left-stack .mode-btn.hard.active { background: rgba(255, 42, 75, 0.12); }
+      #start-btn { height: clamp(60px, 5.3vw, 104px); text-align: center; padding: 0; font-size: clamp(20px, 2vw, 38px); }
+      #start-btn .hazard-strip, #start-btn .play-bolt { display: none; }
+      #start-btn::before { background: linear-gradient(105deg, #00556a, #101828 65%, #54243d); }
+      #start-btn { color: #f0fbff; }
+      #start-screen .best-scores { display: grid; grid-template-columns: 1fr; background: none; border: 0; padding: 0; gap: 5px; font-size: clamp(13px, 1.1vw, 21px); }
+      #start-screen .ticker-label { display: none; }
+      #start-screen .prev-score { text-align: left; color: #2dff9a; }
+      #start-screen #best-hard-readout { color: #ff6177; }
+      #start-screen .mission-blurb { top: 6.2%; left: 56%; width: 28%; padding: 12px 16px; font: 700 clamp(15px, 1.25vw, 24px)/1.45 'Rajdhani', sans-serif; }
+      #start-screen .landing-top-right { top: 6.2%; }
+      #start-screen .landing-bottom-left { left: 3%; bottom: 3%; }
+      #start-screen .landing-bottom-left .keycap-strip {
+        display: flex; flex-wrap: wrap; gap: 10px; padding: 12px;
+        background: rgba(5, 15, 26, 0.8); border: 1px solid #18566a;
+      }
+      #start-screen .landing-bottom-left .keycap-strip > span { font-size: clamp(12px, 1vw, 19px); }
+      #start-screen .landing-bottom-left .keycap-strip > span {
+        border: 0; background: none; clip-path: none; padding: 4px;
+        color: #e3efff; font-family: 'Rajdhani', sans-serif; font-weight: 700;
+      }
+      #start-screen .landing-bottom-left kbd {
+        display: inline-block; border: 1px solid #168ca3; padding: 3px 7px;
+        color: #00e1ff; font-family: 'Orbitron', sans-serif; font-size: 0.8em;
+      }
+      @media (max-width: 740px) {
+        #start-screen .landing-top-left { top: 16px; left: 16px; width: calc(100vw - 72px); gap: 12px; }
+        #start-screen .tube-sleigh { font-size: clamp(2.1rem, 11vw, 5rem); -webkit-text-stroke-width: 2px; }
+        #start-screen .neon-tube-punk { font-size: clamp(1.4rem, 5vw, 2.5rem); }
+        #start-screen .mission-blurb { top: auto; bottom: 145px; left: 16px; width: min(360px, calc(100vw - 32px)); }
+        #start-screen .landing-top-right { top: 16px; }
+        #start-screen .landing-bottom-left { left: 16px; bottom: 12px; }
+      }
+      /* Match the reference menu proportions. */
+      @media (min-width: 741px) {
+        #start-screen .neon-mounting-rig { padding-top: clamp(12px, 1.3vw, 25px); padding-bottom: clamp(10px, 1.2vw, 24px); }
+        #start-screen .tube-sleigh { font-size: clamp(3rem, 9.85vw, 12rem); letter-spacing: 0.06em; }
+        #start-screen .neon-tube-punk { font-size: clamp(1.8rem, 4.3vw, 5.2rem); }
+        #start-screen .left-stack .mode-selector { width: 90%; }
+        #start-screen .left-stack .mode-btn { min-height: clamp(42px, 3.1vw, 60px); }
+        #start-screen .gear-btn { width: clamp(36px, 3.6vw, 68px); height: clamp(36px, 3.6vw, 68px); }
+        #start-screen .gear-btn svg { width: 48%; height: 48%; }
+      }
+      #start-screen .neon-tube-punk {
+        color: rgba(255, 225, 233, 0.35);
+        -webkit-text-stroke: 2.5px #fff0f3;
+        text-shadow: 0 0 5px #fff, 0 0 14px #ff2a4b, 0 0 30px #ff2a4b, 0 0 46px rgba(255, 42, 75, 0.7);
+      }
+      #start-btn::before {
+        background: repeating-linear-gradient(0deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 4px),
+          linear-gradient(105deg, #00a9c2, #102238 53%, #c22b55);
+      }
+      #start-btn .play-chevrons { color: #00e1ff; margin-right: 0.25em; }
+      #start-btn:hover .play-chevrons, #start-btn:focus-visible .play-chevrons { color: #071521; }
+      #start-screen .landing-bottom-left .keycap-strip { gap: clamp(8px, 1.1vw, 20px); padding: clamp(10px, 1.1vw, 21px); }
+      #start-screen .landing-bottom-left .keycap-strip > span { font-size: clamp(12px, 1.15vw, 22px); text-transform: none; }
+      #start-screen .mission-blurb { font-family: 'Rajdhani', 'Segoe UI', sans-serif; font-weight: 500; width: min(26vw, 400px); padding: 9px 13px; }
+      @media (max-width: 740px) {
+        #start-screen .mission-blurb { width: min(320px, calc(100vw - 32px)); }
+      }
+      #start-screen .mission-prefix { font-family: 'Orbitron', 'Segoe UI', sans-serif; font-weight: 700; }
+      #start-screen .gear-btn { width: clamp(44px, 4.6vw, 84px); height: clamp(44px, 4.6vw, 84px); }
+      #start-screen .gear-btn svg { width: 52%; height: 52%; }
+      #start-screen .neon-tube-punk { margin-top: -0.32em; }
     </style>
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+    <div id="frost-vignette" aria-hidden="true"></div>
 
     <!-- Gameplay HUD (hidden until PLAY) -->
     <div id="hud" class="hidden">
@@ -559,26 +536,25 @@
     <div id="start-screen" class="landing-overlay">
       <!-- Top-Left: Huge Hollow Neon-Tube Title + Left Action Stack -->
       <div class="landing-top-left">
-        <div class="title-stack">
-          <div class="neon-rack" aria-hidden="true">
+        <div class="neon-mounting-rig">
+          <div aria-hidden="true">
             <span class="neon-rod r1"></span>
             <span class="neon-rod r2"></span>
             <span class="neon-rod r3"></span>
             <span class="neon-rod r4"></span>
           </div>
-          <h1 class="sleigh-title" data-text="SLEIGH">SLEIGH</h1>
-          <span class="punk-sub">PUNK</span>
+          <h1 class="tube-sleigh">SLEIGH</h1>
+          <span class="tube-punk neon-tube-punk">PUNK</span>
         </div>
 
         <div class="left-stack">
-          <div class="mode-selector">
+          <div class="mode-selector" aria-label="Difficulty">
             <button id="mode-easy" class="mode-btn easy active">EASY</button>
             <button id="mode-hard" class="mode-btn hard">HARD</button>
           </div>
-          <div class="play-btn-frame">
-            <button id="start-btn" class="chamfer-play-btn"><span class="play-chevrons">&gt;&gt;</span> PLAY</button>
-          </div>
+          <button id="start-btn" class="arcade-btn"><span class="play-chevrons">&gt;&gt;</span> PLAY</button>
           <div class="best-scores">
+            <span class="ticker-label">PREV SCORE //</span>
             <div id="best-easy-readout" class="prev-score">BEST EASY // 00000</div>
             <div id="best-hard-readout" class="prev-score">BEST HARD // 00000</div>
           </div>
@@ -587,12 +563,12 @@
 
       <!-- Top-Center-Right: Mission Blurb -->
       <div class="mission-blurb">
-        <span class="mission-prefix">// MISSION:</span> Fly low to drop gifts on neon pads. Blast rogue drones with peppermint rockets &amp; cryo-ornaments.
+        <span class="mission-prefix">// MISSION:</span> Deliver gifts to glowing rooftops and blast rogue drones across the neon skyline.
       </div>
 
       <!-- Top-Right: Square Settings Gear Button + Compact Panel -->
       <div class="landing-top-right">
-        <button id="audio-toggle-btn" class="gear-btn" title="Audio Settings" aria-label="Audio Settings">
+        <button id="audio-toggle-btn" class="gear-btn" title="Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -601,12 +577,12 @@
 
         <div id="audio-panel" class="audio-panel hidden">
           <div class="audio-row">
-            <label for="master-vol">MASTER</label>
+            <label for="master-vol">MASTER VOLUME</label>
             <input id="master-vol" type="range" min="0" max="100" value="75" />
             <span id="master-val">75%</span>
           </div>
           <div class="audio-row">
-            <label for="sfx-vol">SFX</label>
+            <label for="sfx-vol">SFX VOLUME</label>
             <input id="sfx-vol" type="range" min="0" max="100" value="85" />
             <span id="sfx-val">85%</span>
           </div>
@@ -617,42 +593,44 @@
         </div>
       </div>
 
-      <!-- Bottom-Left (fixed): Neon-Edged Keycap Strip -->
       <div class="landing-bottom-left">
         <div class="keycap-strip">
           <span><kbd>WASD</kbd> Move</span>
-          <span class="sep" aria-hidden="true">&middot;</span>
           <span><kbd>F / LMB</kbd> Bazooka</span>
-          <span class="sep" aria-hidden="true">&middot;</span>
           <span><kbd>RMB / Q</kbd> Ornament</span>
-          <span class="sep" aria-hidden="true">&middot;</span>
           <span><kbd>SPACE</kbd> Gift Drop</span>
         </div>
       </div>
+
     </div>
 
     <!-- Game Over Screen -->
-    <div id="gameover-screen" class="overlay hidden">
-      <div class="modal">
-        <div class="subtitle">SYSTEM CRITICAL</div>
-        <h1 class="title">SLEIGH <span>DOWN</span></h1>
+    <div id="gameover-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+      <div class="gameover-content">
+        <div class="neon-mounting-rig">
+          <div aria-hidden="true">
+            <span class="neon-rod r1"></span><span class="neon-rod r4"></span>
+          </div>
+          <div class="rig-status">SYSTEM CRITICAL</div>
+          <h1 id="gameover-title" class="tube-down">SLEIGH DOWN</h1>
+        </div>
         <div class="stats-row">
           <div>
-            <div class="hud-label">FINAL SCORE</div>
+            <div class="hud-label">SCORE</div>
             <div id="final-score" class="hud-value cyan">0</div>
           </div>
           <div>
-            <div class="hud-label">GIFTS DELIVERED</div>
+            <div class="hud-label">GIFTS</div>
             <div id="final-gifts" class="hud-value green">0</div>
           </div>
           <div>
-            <div class="hud-label">DRONES CLEARED</div>
+            <div class="hud-label">DRONES</div>
             <div id="final-drones" class="hud-value magenta">0</div>
           </div>
         </div>
         <div class="gameover-actions">
-          <button id="restart-btn" class="chamfer-play-btn">REBOOT SLEIGH</button>
-          <button id="menu-btn" class="mode-btn easy">MAIN MENU</button>
+          <button id="restart-btn" class="arcade-btn gameover-btn">&gt;&gt; RETRY</button>
+          <button id="menu-btn" class="arcade-btn gameover-btn">MAIN MENU</button>
         </div>
       </div>
     </div>
