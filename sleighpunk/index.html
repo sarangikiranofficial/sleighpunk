@@ -226,7 +226,9 @@
       #start-screen .audio-row input { min-width: 0; flex: 1; accent-color: #00e1ff; }
       #start-screen .toggle-pill { border: 1px solid #2dff9a; background: transparent; color: #2dff9a; padding: 4px 10px; cursor: pointer; }
       #start-screen .landing-bottom-left {
-        position: static;
+        position: absolute;
+        left: 3%;
+        bottom: 3%;
         align-self: flex-start;
         width: max-content;
         max-width: calc(100vw - 40px);
@@ -538,6 +540,21 @@
       #guide-steering span { color: #9bb0c7; border: 1px solid #33485c; padding: 2px 6px; }
       #guide-steering span.done { color: #2dff9a; border-color: #2dff9a; }
       #guide-steering[hidden] { display: none; }
+      @media (max-height: 500px), (max-width: 600px) {
+        #guided-tutorial {
+          top: var(--guide-top, 96px);
+          width: min(400px, calc(100vw - 16px));
+          padding: 4px 8px;
+          font-size: 11px;
+          line-height: 1.2;
+          pointer-events: none;
+        }
+        #guided-tutorial .guide-top { gap: 6px; margin-bottom: 2px; }
+        #guided-tutorial #guide-step, #guided-tutorial #guide-skip { font-size: 10px; }
+        #guided-tutorial #guide-skip { padding: 3px 6px; pointer-events: auto; }
+        #guided-tutorial #guide-steering { gap: 3px; margin-top: 3px; font-size: 10px; }
+        #guided-tutorial #guide-steering span { padding: 1px 4px; }
+      }
       @media (max-width: 700px) {
         #hud .hud-top-left { top: 8px; left: 8px; gap: 6px; }
         #hud .hud-top-right { top: 78px; right: 8px; gap: 6px; }
@@ -1028,6 +1045,73 @@
         #workshop-screen .ws-bottom-wrap { bottom: 16px; }
         #workshop-screen .ws-item-name { font-size: 16px; }
         #workshop-screen .ws-stat-label { font-size: 12px; }
+      }
+      @media (max-height: 500px) {
+        #start-screen .landing-top-left {
+          transform: scale(0.72);
+          transform-origin: top left;
+        }
+      }
+      @media (max-height: 500px), (max-width: 600px) {
+        #workshop-screen .ws-bottom-wrap { left: 8px; right: 8px; bottom: 8px; gap: 4px; }
+        #workshop-screen .ws-bottom-panel {
+          display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 10px;
+        }
+        #workshop-screen .ws-title-row { flex-wrap: wrap; gap: 5px; }
+        #workshop-screen .ws-stats { width: 100%; gap: 6px; }
+        #workshop-screen .ws-stat-label { font-size: 10px; letter-spacing: .02em; gap: 4px; }
+        #workshop-screen .ws-action-col { align-items: flex-end; }
+        #hud .hud-bottom {
+          left: 0; bottom: 6px; transform: none; width: 100%; padding: 0 6px;
+          display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+        }
+        #hud .weapon-slot { min-width: 0; padding: 4px 3px; gap: 2px; }
+        #hud .weapon-name, #hud .key-badge { font-size: 9px; letter-spacing: 0; overflow-wrap: anywhere; }
+        #guided-tutorial { padding: 3px 6px; font-size: 10px; line-height: 1.15; }
+        #guided-tutorial .guide-top { gap: 4px; margin-bottom: 1px; }
+        #guided-tutorial #guide-steering { gap: 2px; margin-top: 2px; }
+        #start-screen { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 8px; }
+        #start-screen .landing-top-left {
+          position: relative; top: auto; left: auto; width: 100%; max-width: none;
+          transform: none; gap: 5px;
+        }
+        #start-screen .neon-mounting-rig { width: calc(100% - 38px); padding: 6px 10px; }
+        #start-screen .tube-sleigh { font-size: clamp(24px, 8vw, 48px); }
+        #start-screen .neon-tube-punk { font-size: clamp(15px, 4vw, 24px); }
+        #start-screen .left-stack { width: min(100%, 240px); gap: 4px; }
+        #start-screen .left-stack .mode-btn { min-height: 0; padding: 5px 8px; font-size: 11px; }
+        #start-screen #start-btn { min-width: 0; height: 34px; font-size: 15px; }
+        #start-screen .best-scores { gap: 1px; font-size: 11px; }
+        #start-screen .left-sub-actions { gap: 5px; }
+        #start-screen .left-sub-actions button { padding: 5px 7px; font-size: 10px; }
+        #start-screen .landing-top-right { top: 8px; right: 8px; }
+        #start-screen .gear-btn { width: 30px; height: 30px; }
+        #start-screen .mission-blurb { position: static; width: 100%; padding: 4px 6px; font-size: 12px; line-height: 1.2; }
+        #start-screen .landing-bottom-left { position: static; width: 100%; max-width: none; }
+        #start-screen .landing-bottom-left .keycap-strip { padding: 3px; gap: 3px 6px; }
+        #start-screen .landing-bottom-left .keycap-strip > span { font-size: 10px; padding: 1px; }
+        #start-screen .landing-bottom-left kbd { padding: 1px 3px; }
+        #start-screen .neon-mounting-rig {
+          display: inline-flex; flex-direction: column; align-items: flex-end; width: fit-content;
+        }
+        #start-screen .tube-sleigh { display: block; margin: 0; }
+        #start-screen .neon-tube-punk { display: block; margin: -0.2em 0 0; }
+        #hud .hud-top-left, #hud .hud-top-right {
+          top: 6px; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 3px;
+        }
+        #hud .hud-top-left { left: 6px; }
+        #hud .hud-top-right { right: 6px; }
+        #hud .hud-panel { min-width: 0; padding: 3px 4px; }
+        #hud .hud-label { font-size: clamp(7px, 2vw, 9px); letter-spacing: 0; white-space: nowrap; }
+        #hud .hud-value { font-size: 14px; line-height: 1.1; }
+        #hud .hud-sub { font-size: 8px; letter-spacing: 0; margin-top: 1px; white-space: nowrap; }
+        #hud .shield-bar { width: 60px; height: 5px; margin: 3px 0 2px; }
+        #hud .hud-btn { padding: 4px; font-size: 8px; letter-spacing: 0; white-space: nowrap; }
+        #guided-tutorial { top: 52px; padding: 2px 6px; font-size: 9.5px; line-height: 1.1; }
+        #guided-tutorial .guide-top { gap: 3px; margin-bottom: 1px; }
+        #guided-tutorial #guide-step, #guided-tutorial #guide-skip { font-size: 9px; }
+        #guided-tutorial #guide-skip { padding: 2px 5px; }
+        #guided-tutorial #guide-steering { margin-top: 1px; }
       }
     </style>
   </head>
