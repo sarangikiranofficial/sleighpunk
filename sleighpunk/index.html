@@ -480,10 +480,84 @@
       #start-screen .gear-btn { width: clamp(44px, 4.6vw, 84px); height: clamp(44px, 4.6vw, 84px); }
       #start-screen .gear-btn svg { width: 52%; height: 52%; }
       #start-screen .neon-tube-punk { margin-top: -0.32em; }
+      .menu-dialog {
+        position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+        padding: 20px; background: rgba(3, 7, 20, 0.72); backdrop-filter: blur(7px);
+      }
+      .menu-dialog.hidden { display: none !important; }
+      #pause-screen { position: fixed; inset: 0; z-index: 9999; }
+      .menu-card {
+        width: min(440px, 100%); max-height: 90vh; overflow: auto; padding: 24px;
+        background: rgba(9, 17, 34, 0.96); border: 1px solid #237c91;
+        box-shadow: inset 0 0 24px rgba(0, 225, 255, 0.06);
+        color: #e4f4ff; font-family: 'Rajdhani', 'Segoe UI', sans-serif;
+      }
+      .menu-card h2 { font: 900 clamp(24px, 4vw, 38px) 'Orbitron', sans-serif; color: #9ff5ff; margin-bottom: 16px; }
+      .menu-actions { display: grid; gap: 9px; }
+      .menu-card button, #tutorial-btn, #pause-btn {
+        pointer-events: auto; cursor: pointer; color: #bff8ff; background: #101d31;
+        border: 1px solid #257f96; padding: 9px 15px; font: 700 13px 'Orbitron', sans-serif;
+      }
+      .menu-card button:hover, #tutorial-btn:hover, #pause-btn:hover { background: #1a4052; border-color: #00e1ff; }
+      .menu-card button.active { color: #2dff9a; border-color: #2dff9a; }
+      #tutorial-btn { align-self: flex-start; }
+      #settings-screen, #tutorial-screen { z-index: 60; }
+      #settings-screen #audio-panel {
+        display: grid; gap: 16px; margin: 0 0 18px; width: 100%; padding: 0;
+        background: none; border: 0; clip-path: none; backdrop-filter: none;
+      }
+      #settings-screen .audio-row { display: flex; align-items: center; gap: 10px; font: 700 13px ui-monospace, Consolas, monospace; }
+      #settings-screen input[type=range] { min-width: 0; flex: 1; accent-color: #00e1ff; }
+      .quality-options { display: flex; gap: 6px; margin: 10px 0 18px; }
+      .quality-options button { flex: 1; padding: 8px 5px; }
+      .tutorial-list { display: grid; gap: 12px; margin-bottom: 18px; font-size: 17px; line-height: 1.35; }
+      .tutorial-list kbd { color: #2dff9a; font: 700 13px ui-monospace, Consolas, monospace; }
+      #guided-tutorial {
+        position: fixed; top: var(--guide-top, 96px); left: 50%; transform: translateX(-50%);
+        z-index: 55; width: min(400px, calc(100vw - 28px)); box-sizing: border-box;
+        padding: 8px 12px; background: rgba(5, 12, 26, .92);
+        border: 1px solid #00b8d4; border-left: 3px solid #2dff9a;
+        color: #e5faff; font: 600 13px system-ui, sans-serif; pointer-events: none;
+      }
+      #guided-tutorial .guide-top, #guide-actions { display: flex; align-items: center; gap: 10px; }
+      #guided-tutorial .guide-top { justify-content: space-between; margin-bottom: 6px; }
+      #guide-step, #guided-tutorial button { font: 700 12px ui-monospace, Consolas, monospace; }
+      #guide-step { color: #2dff9a; }
+      #guided-tutorial button { color: #bff8ff; border: 1px solid #257f96; background: #101d31; padding: 4px 8px; cursor: pointer; pointer-events: auto; }
+      #guide-steering { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; font: 700 11px ui-monospace, Consolas, monospace; }
+      #guide-steering span { color: #9bb0c7; border: 1px solid #33485c; padding: 2px 6px; }
+      #guide-steering span.done { color: #2dff9a; border-color: #2dff9a; }
+      #guide-steering[hidden] { display: none; }
+      @media (max-width: 700px) {
+        #hud .hud-top-left { top: 8px; left: 8px; gap: 6px; }
+        #hud .hud-top-right { top: 78px; right: 8px; gap: 6px; }
+        #hud .hud-panel { min-width: 0; padding: 6px 9px; }
+        #hud .shield-bar { width: 110px; }
+        #hud .hud-btn { padding: 8px 7px; font-size: 10px; }
+      }
+      #guide-actions { margin-top: 10px; }
+      #guide-nice { color: #2dff9a; margin-left: 8px; }
+      #guided-tutorial.hidden, #guide-actions[hidden] { display: none; }
+      #guide-complete {
+        position: fixed; inset: 0; z-index: 75; display: grid; place-items: center;
+        background: rgba(3, 6, 18, .68); backdrop-filter: blur(5px); padding: 20px;
+      }
+      #guide-complete.hidden { display: none; }
+      .guide-complete-card {
+        width: min(540px, 100%); box-sizing: border-box; padding: clamp(24px, 5vw, 48px);
+        text-align: center; background: rgba(8, 16, 34, .92);
+        border: 1px solid #00e1ff; border-bottom: 2px solid #ff2a85;
+        box-shadow: 0 0 22px #00e1ff38, 0 8px 36px #ff2a8528;
+      }
+      .guide-complete-card h2 { color: #dffcff; font: 900 clamp(24px, 4vw, 42px) 'Orbitron', sans-serif; margin: 0 0 12px; text-shadow: 0 0 16px #00e1ff88; }
+      .guide-complete-card p { color: #b9cbe4; margin: 0 0 24px; font: 500 16px system-ui, sans-serif; }
+      #guide-complete #guide-actions { justify-content: center; flex-wrap: wrap; gap: 12px; }
+      #guide-complete button { cursor: pointer; padding: 12px 20px; color: #bff8ff; background: #101d31; border: 1px solid #257f96; font: 700 14px 'Orbitron', sans-serif; }
+      #guide-complete #guide-start { background: #00e1ff; color: #071320; border-color: #9ff5ff; box-shadow: 0 0 18px #00e1ff66; }
     </style>
   </head>
   <body>
-    <canvas id="game-canvas"></canvas>
+    <canvas id="game-canvas" tabindex="-1"></canvas>
     <div id="frost-vignette" aria-hidden="true"></div>
 
     <!-- Gameplay HUD (hidden until PLAY) -->
@@ -509,6 +583,7 @@
           <div id="dist-val" class="hud-sub">0 m</div>
         </div>
         <button id="mute-btn" class="hud-btn" title="Toggle Audio">AUDIO: ON</button>
+        <button id="pause-btn" class="hud-btn" title="Pause (Esc / P)">PAUSE</button>
       </div>
 
       <div id="callout" class="callout"></div>
@@ -558,6 +633,7 @@
             <div id="best-easy-readout" class="prev-score">BEST EASY // 00000</div>
             <div id="best-hard-readout" class="prev-score">BEST HARD // 00000</div>
           </div>
+          <button id="tutorial-btn" type="button">TUTORIAL</button>
         </div>
       </div>
 
@@ -575,7 +651,36 @@
           </svg>
         </button>
 
-        <div id="audio-panel" class="audio-panel hidden">
+      </div>
+
+      <div class="landing-bottom-left">
+        <div class="keycap-strip">
+          <span><kbd>WASD</kbd> Move</span>
+          <span><kbd>F / LMB</kbd> Bazooka</span>
+          <span><kbd>RMB / Q</kbd> Ornament</span>
+          <span><kbd>SPACE</kbd> Gift Drop</span>
+        </div>
+      </div>
+
+    </div>
+
+    <div id="pause-screen" class="menu-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="menu-card">
+        <h2 id="pause-title">PAUSED</h2>
+        <div class="menu-actions">
+          <button id="resume-btn">RESUME</button>
+          <button id="pause-restart-btn">RESTART</button>
+          <button id="pause-settings-btn">SETTINGS</button>
+          <button id="pause-tutorial-btn">TUTORIAL</button>
+          <button id="exit-menu-btn">EXIT TO MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="settings-screen" class="menu-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="menu-card">
+        <h2 id="settings-title">SETTINGS</h2>
+        <div id="audio-panel" class="audio-panel">
           <div class="audio-row">
             <label for="master-vol">MASTER VOLUME</label>
             <input id="master-vol" type="range" min="0" max="100" value="75" />
@@ -591,17 +696,37 @@
             <button id="music-toggle" class="toggle-pill active">ON</button>
           </div>
         </div>
-      </div>
-
-      <div class="landing-bottom-left">
-        <div class="keycap-strip">
-          <span><kbd>WASD</kbd> Move</span>
-          <span><kbd>F / LMB</kbd> Bazooka</span>
-          <span><kbd>RMB / Q</kbd> Ornament</span>
-          <span><kbd>SPACE</kbd> Gift Drop</span>
+        <div class="audio-row">GRAPHICS</div>
+        <div class="quality-options" aria-label="Graphics quality">
+          <button data-quality="low">LOW</button>
+          <button data-quality="medium">MEDIUM</button>
+          <button data-quality="high">HIGH</button>
         </div>
+        <button id="settings-close-btn">BACK</button>
       </div>
+    </div>
 
+    <div id="guided-tutorial" class="hidden" aria-label="Guided tutorial">
+      <div class="guide-top">
+        <span id="guide-step" aria-live="polite">STEP 1 / 4</span>
+        <span id="guide-nice" aria-live="polite"></span>
+        <button id="guide-skip">SKIP</button>
+      </div>
+      <div id="guide-instruction" aria-live="polite"></div>
+      <div id="guide-steering" aria-live="polite" hidden>
+        <span id="guide-left">← Left</span><span id="guide-right">Right →</span>
+        <span id="guide-up">↑ Up</span><span id="guide-down">↓ Down</span>
+      </div>
+    </div>
+    <div id="guide-complete" class="hidden" role="dialog" aria-modal="true" aria-labelledby="guide-complete-title">
+      <div class="guide-complete-card">
+      <h2 id="guide-complete-title">TUTORIAL COMPLETE</h2>
+      <p>You're ready to light up the skyline.</p>
+      <div id="guide-actions" hidden>
+        <button id="guide-start">START RUN</button>
+        <button id="guide-menu">MAIN MENU</button>
+      </div>
+      </div>
     </div>
 
     <!-- Game Over Screen -->

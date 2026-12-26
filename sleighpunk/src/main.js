@@ -30,12 +30,48 @@ const bestEasyEl = document.getElementById('best-easy-readout');
 const bestHardEl = document.getElementById('best-hard-readout');
 
 const audioToggleBtn = document.getElementById('audio-toggle-btn');
-const audioPanel = document.getElementById('audio-panel');
 const masterVolInput = document.getElementById('master-vol');
 const masterValEl = document.getElementById('master-val');
 const sfxVolInput = document.getElementById('sfx-vol');
 const sfxValEl = document.getElementById('sfx-val');
 const musicToggleBtn = document.getElementById('music-toggle');
+const pauseScreen = document.getElementById('pause-screen');
+const settingsScreen = document.getElementById('settings-screen');
+const guideBanner = document.getElementById('guided-tutorial');
+const guideStep = document.getElementById('guide-step');
+const guideInstruction = document.getElementById('guide-instruction');
+const guideNice = document.getElementById('guide-nice');
+const guideActions = document.getElementById('guide-actions');
+const guideSkip = document.getElementById('guide-skip');
+const guideSteering = document.getElementById('guide-steering');
+const guideLeft = document.getElementById('guide-left');
+const guideRight = document.getElementById('guide-right');
+const guideUp = document.getElementById('guide-up');
+const guideDown = document.getElementById('guide-down');
+const guideComplete = document.getElementById('guide-complete');
+
+function positionGuideBanner() {
+  const panels = document.querySelectorAll('#hud .hud-top-left, #hud .hud-top-right');
+  const bottom = Math.max(0, ...Array.from(panels, panel => panel.getBoundingClientRect().bottom));
+  guideBanner.style.setProperty('--guide-top', `${Math.max(96, Math.ceil(bottom + 10))}px`);
+}
+
+function updateSteeringIndicators() {
+  for (const [element, done, label] of [
+    [guideLeft, guide?.left, '← Left'], [guideRight, guide?.right, 'Right →'],
+    [guideUp, guide?.up, '↑ Up'], [guideDown, guide?.down, '↓ Down'],
+  ]) {
+    element.classList.toggle('done', !!done);
+    element.textContent = done ? `✓ ${label}` : label;
+  }
+}
+
+window.addEventListener('resize', positionGuideBanner);
+if (typeof ResizeObserver !== 'undefined') {
+  const hudObserver = new ResizeObserver(positionGuideBanner);
+  document.querySelectorAll('#hud .hud-top-left, #hud .hud-top-right').forEach(panel => hudObserver.observe(panel));
+}
+let activeDialog = null;
 
 const scoreVal = document.getElementById('score-val');
 const comboVal = document.getElementById('combo-val');
@@ -98,6 +134,46 @@ composer.addPass(new OutputPass());
 
 // --- Game Objects ---
 const world = createWorld(scene);
+const worldParticles = [];
+scene.traverse((object) => {
+  if (object.isPoints) worldParticles.push(object.geometry);
+});
+const fullFogDensity = scene.fog?.density ?? 0.0095;
+const fullCameraFar = camera.far;
+
+function setGraphicsQuality(quality) {
+  if (!['low', 'medium', 'high'].includes(quality)) quality = 'high';
+  const high = quality === 'high', low = quality === 'low';
+  const ratio = high ? Math.min(window.devicePixelRatio, 2) : low ? 0.75 : 1;
+  renderer.setPixelRatio(ratio);
+  composer.setPixelRatio(ratio);
+  renderer.shadowMap.enabled = high;
+  renderer.shadowMap.type = high ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  const samples = high ? Math.min(4, renderer.capabilities.maxSamples || 0) : 0;
+  for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+    if (target.samples !== samples) {
+      target.dispose();
+      target.samples = samples;
+    }
+  }
+  for (const geometry of worldParticles) {
+    const count = geometry.getAttribute('position')?.count || 0;
+    geometry.setDrawRange(0, Math.floor(count * (high ? 1 : low ? 0.18 : 0.5)));
+  }
+  if (scene.fog?.isFogExp2) scene.fog.density = high ? fullFogDensity : low ? 0.015 : 0.0115;
+  camera.far = high ? fullCameraFar : low ? 160 : 220;
+  camera.updateProjectionMatrix();
+  document.querySelectorAll('[data-quality]').forEach((button) => {
+    const selected = button.dataset.quality === quality;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  try { localStorage.setItem('sleighpunk_graphics', quality); } catch {}
+}
+
+let initialQuality = 'high';
+try { initialQuality = localStorage.getItem('sleighpunk_graphics') || 'high'; } catch {}
+setGraphicsQuality(initialQuality);
 const enemies = createEnemies(scene, {
   onCrash: () => audio.droneCrash(),
   onEnemyFire: () => audio.enemyZap(),
@@ -205,6 +281,7 @@ enterShowcase();
 // --- Game State ---
 const state = {
   running: false,
+  paused: false,
   difficulty: 'easy',
   score: 0,
   combo: 1.0,
@@ -219,6 +296,9 @@ const state = {
   sleighPos: new THREE.Vector3(0, 1.5, 0),
   sleighVel: new THREE.Vector2(0, 0),
 };
+
+let guide = null;
+let guideFlashTimer;
 
 let calloutTimeout = null;
 function showCallout(text, colorClass = 'green') {
@@ -238,6 +318,11 @@ const weapons = createWeapons(scene, world, enemies, sleigh, {
   onTossCryo: () => {},
   onCryoExplode: (frozenCount) => {
     audio.cryo();
+    if (guide) {
+      if (guide.step === 4 && guide.target?.frozen) guide.finishedAction = true;
+      if (frozenCount > 0) triggerFrostVignette();
+      return;
+    }
     state.shake = Math.max(state.shake, 0.22);
     if (frozenCount > 0) {
       triggerFrostVignette();
@@ -250,12 +335,20 @@ const weapons = createWeapons(scene, world, enemies, sleigh, {
   onDroneDestroyed: (wasFrozen) => {
     audio.droneHit();
     if (!enemies.lastHitDestroyed) return;
+    if (guide) {
+      if (guide.step === 3) guide.finishedAction = true;
+      return;
+    }
     state.dronesCleared++;
     const pts = Math.round((wasFrozen ? 150 : 100) * state.combo);
     addScore(pts);
   },
   onGiftDelivered: (isLowAltitude) => {
     audio.gift();
+    if (guide) {
+      if (guide.step === 2 && guide.pad?.delivered) guide.finishedAction = true;
+      return;
+    }
     state.giftsDelivered++;
     const lowMult = isLowAltitude ? 1.5 : 1.0;
     const pts = Math.round(250 * state.combo * lowMult);
@@ -291,7 +384,7 @@ window.addEventListener('click', unlockMusic, { once: true });
 
 audioToggleBtn.addEventListener('click', () => {
   audio.init();
-  audioPanel.classList.toggle('hidden');
+  openDialog(settingsScreen);
 });
 
 masterVolInput.addEventListener('input', (e) => {
@@ -332,6 +425,61 @@ let bazookaCooldown = 0;
 let cameraRoll = 0;
 let cameraKick = 0;
 
+function openDialog(dialog) {
+  if (activeDialog) activeDialog.classList.add('hidden');
+  if (state.paused) pauseScreen.classList.add('hidden');
+  activeDialog = dialog;
+  keys.clear();
+  mouseLeftDown = false;
+  dialog.classList.remove('hidden');
+  dialog.querySelector('button')?.focus();
+}
+
+function closeDialog() {
+  if (!activeDialog) return;
+  activeDialog.classList.add('hidden');
+  activeDialog = null;
+  if (state.paused) {
+    pauseScreen.classList.remove('hidden');
+    document.getElementById('resume-btn').focus();
+  }
+  else canvas.focus();
+}
+
+function setPaused(paused) {
+  if (!state.running) return;
+  state.paused = paused;
+  keys.clear();
+  mouseLeftDown = false;
+  if (paused) {
+    audio.setDroneProximity(Infinity);
+    pauseScreen.classList.remove('hidden');
+    document.getElementById('resume-btn').focus();
+  } else {
+    pauseScreen.classList.add('hidden');
+    canvas.focus();
+  }
+}
+
+document.getElementById('pause-btn').addEventListener('click', () => setPaused(true));
+document.getElementById('resume-btn').addEventListener('click', () => setPaused(false));
+document.getElementById('pause-restart-btn').addEventListener('click', () => guide ? startTutorial() : startGame());
+document.getElementById('exit-menu-btn').addEventListener('click', returnToMenu);
+document.getElementById('pause-settings-btn').addEventListener('click', () => openDialog(settingsScreen));
+document.getElementById('pause-tutorial-btn').addEventListener('click', startTutorial);
+document.getElementById('tutorial-btn').addEventListener('click', startTutorial);
+document.getElementById('settings-close-btn').addEventListener('click', closeDialog);
+guideSkip.addEventListener('click', () => {
+  if (!guide || guide.complete) return;
+  advanceGuide();
+  canvas.focus();
+});
+document.getElementById('guide-start').addEventListener('click', startGame);
+document.getElementById('guide-menu').addEventListener('click', returnToMenu);
+document.querySelectorAll('[data-quality]').forEach((button) => {
+  button.addEventListener('click', () => setGraphicsQuality(button.dataset.quality));
+});
+
 function fireBazooka() {
   if (bazookaCooldown > 0) return false;
   if (!weapons.fireBazooka()) return false;
@@ -340,8 +488,30 @@ function fireBazooka() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (guide?.complete) {
+      if (!e.repeat) returnToMenu();
+      return;
+    }
+    if (activeDialog || state.running) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (activeDialog) closeDialog();
+      else setPaused(!state.paused);
+    }
+    return;
+  }
+  if (!state.running || state.paused || activeDialog) return;
+  if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
-  if (!state.running) return;
+  if (guide?.step === 1) {
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') guide.left = true;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') guide.right = true;
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') guide.up = true;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') guide.down = true;
+    updateSteeringIndicators();
+  }
   if (e.code === 'KeyF' && e.repeat) return;
   if (e.code === 'KeyQ') {
     weapons.tossCryoGrenade();
@@ -361,7 +531,7 @@ window.addEventListener('blur', () => {
 });
 
 canvas.addEventListener('mousedown', (e) => {
-  if (!state.running) return;
+  if (!state.running || state.paused || activeDialog) return;
   audio.init();
   if (e.button === 0) {
     mouseLeftDown = true;
@@ -403,7 +573,171 @@ function endTurntableDrag() {
 window.addEventListener('pointerup', endTurntableDrag);
 window.addEventListener('pointercancel', endTurntableDrag);
 
+const guidePrompts = [
+  'Move left, right, up, and down with WASD or Arrow keys.',
+  'Fly over the green pad and press SPACE to drop a gift.',
+  'Press F or Click to launch a peppermint blast at the drone.',
+  'Press RMB or Q to freeze the drone with a cryo-ornament.',
+];
+
+function guideResource(resource) {
+  guide.resources.push(resource);
+  return resource;
+}
+
+function clearGuideStage() {
+  if (guide.target) enemies.reset();
+  if (guide.pad) {
+    const index = world.landingPads.indexOf(guide.pad);
+    if (index >= 0) world.landingPads.splice(index, 1);
+  }
+  for (const object of guide.objects) scene.remove(object);
+  for (const resource of guide.resources) resource.dispose();
+  guide.objects = [];
+  guide.resources = [];
+  guide.pad = null;
+  guide.target = null;
+  guide.stageRoot = null;
+}
+
+function clearGuide() {
+  if (!guide) return;
+  clearGuideStage();
+  world.landingPads.push(...guide.normalPads);
+  guide = null;
+  clearTimeout(guideFlashTimer);
+  guideBanner.classList.add('hidden');
+  guideComplete.classList.add('hidden');
+}
+
+function makeGuidePad() {
+  const root = new THREE.Group();
+  const material = (options) => guideResource(new THREE.MeshStandardMaterial(options));
+  const mesh = (geometry, mat) => new THREE.Mesh(guideResource(geometry), mat);
+  const roof = mesh(new THREE.BoxGeometry(10, 12, 10), material({ color: 0x182339, roughness: 0.85 }));
+  roof.position.y = -6;
+  root.add(roof);
+  const roofTop = mesh(new THREE.BoxGeometry(10.25, 0.16, 10.25), material({ color: 0x303d52, roughness: 0.9 }));
+  root.add(roofTop);
+  const green = material({ color: 0x2dff9a, emissive: 0x2dff9a, emissiveIntensity: 1.5,
+    transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  const fill = material({ color: 0x2dff9a, emissive: 0x2dff9a, emissiveIntensity: 1,
+    transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+  const group = new THREE.Group();
+  group.position.y = 0.2;
+  const baseDisc = mesh(new THREE.CircleGeometry(2.7, 32), fill);
+  const outer = mesh(new THREE.RingGeometry(2.4, 2.7, 32), green);
+  const pulseRing = mesh(new THREE.RingGeometry(1.1, 1.35, 28), green);
+  for (const item of [baseDisc, outer, pulseRing]) {
+    item.rotation.x = -Math.PI / 2;
+    group.add(item);
+  }
+  outer.position.y = 0.02;
+  pulseRing.position.y = 0.03;
+  root.add(group);
+  root.position.set(THREE.MathUtils.clamp(state.sleighPos.x, -8, 8), -3.8, -55);
+  scene.add(root);
+  guide.objects.push(root);
+  guide.stageRoot = root;
+  guide.pad = { group, radius: 3.1, delivered: false, baseDisc, pulseRing };
+  world.landingPads.push(guide.pad);
+}
+
+function makeGuideDrone() {
+  // Advance the normal spawner from its reset timer. No regular waves run
+  // during the guide, and the hazard timer is longer than this tick.
+  enemies.reset();
+  enemies.update(1.2, 0, state.elapsed, state.sleighPos, 'easy');
+  const target = enemies.drones[0];
+  if (!target) return;
+  target.baseX = THREE.MathUtils.clamp(state.sleighPos.x, -8, 8);
+  target.baseY = state.sleighPos.y;
+  target.group.position.set(target.baseX, target.baseY, -32);
+  target.health = guide.step === 3 ? 1 : Infinity;
+  if (guide.step === 4) {
+    target.radius *= 1.5;
+    // Capture the unflashed materials once. They are shared with normal drones,
+    // so never modify their color or emissive values in place.
+    guide.targetOriginals = target.parts.map(({ mesh, material }) => ({
+      mesh, material,
+      color: material.color?.clone(),
+      emissive: material.emissive?.clone(),
+      emissiveIntensity: material.emissiveIntensity,
+    }));
+    guide.deflectMaterial = guideResource(new THREE.MeshStandardMaterial({
+      color: 0xffdfba, emissive: 0xff923a, emissiveIntensity: 1.2, roughness: 0.35,
+    }));
+  }
+  guide.target = target;
+}
+
+function updateGuideHitFlash(dt) {
+  if (guide?.step !== 4 || !guide.target || guide.target.frozen) return;
+  const target = guide.target;
+  target.hitTimer = Math.max(0, target.hitTimer - dt);
+  if (target.hitTimer === 0) {
+    for (const original of guide.targetOriginals) original.mesh.material = original.material;
+  }
+}
+
+function showGuideHitFlash() {
+  if (guide?.step !== 4 || !guide.target || guide.target.frozen || guide.target.hitTimer <= 0) return;
+  for (const original of guide.targetOriginals) original.mesh.material = guide.deflectMaterial;
+}
+
+function advanceGuide() {
+  const firstStep = guide.step === 0;
+  clearGuideStage();
+  weapons.reset();
+  guide.finishedAction = false;
+  guide.step++;
+  guideNice.textContent = firstStep ? '' : 'NICE!';
+  clearTimeout(guideFlashTimer);
+  guideFlashTimer = setTimeout(() => { guideNice.textContent = ''; }, 750);
+  if (!firstStep) audio.gift();
+  if (guide.step > 4) {
+    guide.complete = true;
+    state.paused = true;
+    keys.clear();
+    mouseLeftDown = false;
+    audio.setDroneProximity(Infinity);
+    guideBanner.classList.add('hidden');
+    guideComplete.classList.remove('hidden');
+    guideActions.hidden = false;
+    try { localStorage.setItem('sleighpunk_tutorial_done', '1'); } catch {}
+    document.getElementById('guide-start').focus();
+    return;
+  }
+  guideStep.textContent = `STEP ${guide.step} / 4`;
+  guideInstruction.textContent = guidePrompts[guide.step - 1];
+  guideSteering.hidden = guide.step !== 1;
+  if (guide.step === 1) updateSteeringIndicators();
+  if (guide.step === 2) makeGuidePad();
+  if (guide.step >= 3) makeGuideDrone();
+}
+
+function startTutorial() {
+  startGame();
+  guide = { step: 0, complete: false, finishedAction: false, left: false, right: false, up: false, down: false,
+    steerConfirm: 0, normalPads: world.landingPads.splice(0),
+    objects: [], resources: [], target: null, pad: null };
+  guideSkip.hidden = false;
+  guideActions.hidden = true;
+  guideBanner.classList.remove('hidden');
+  positionGuideBanner();
+  advanceGuide();
+  canvas.focus();
+}
+
 function startGame() {
+  clearGuide();
+  state.paused = false;
+  pauseScreen.classList.add('hidden');
+  if (activeDialog) closeDialog();
+  keys.clear();
+  mouseLeftDown = false;
+  cameraKick = 0;
+  cameraRoll = 0;
   bazookaCooldown = 0;
   isDraggingTurntable = false;
   canvas.style.cursor = '';
@@ -428,6 +762,7 @@ function startGame() {
   scene.add(sleigh.root);
   sleigh.root.scale.setScalar(1);
   sleigh.root.rotation.set(0, 0, 0);
+  sleigh.rig.visible = true;
   sleigh.root.position.copy(state.sleighPos);
   sleigh.setShowcaseMode(false);
 
@@ -442,6 +777,8 @@ function startGame() {
 
 function triggerGameOver() {
   state.running = false;
+  state.paused = false;
+  pauseScreen.classList.add('hidden');
   audio.setDroneProximity(Infinity);
   mouseLeftDown = false;
 
@@ -461,6 +798,15 @@ function triggerGameOver() {
 }
 
 function returnToMenu() {
+  clearGuide();
+  state.running = false;
+  state.paused = false;
+  keys.clear();
+  mouseLeftDown = false;
+  audio.setDroneProximity(Infinity);
+  pauseScreen.classList.add('hidden');
+  if (activeDialog) closeDialog();
+  sleigh.rig.visible = true;
   gameoverScreen.classList.add('hidden');
   hudEl.classList.add('hidden');
   startScreen.classList.remove('hidden');
@@ -491,10 +837,10 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  if (state.running) {
+  if (state.running && !state.paused) {
     state.elapsed += dt;
     const speedMult = state.difficulty === 'hard' ? 1.4 : 0.8;
-    const forwardSpeed = (32 + Math.min(20, state.elapsed * 0.22)) * speedMult;
+    const forwardSpeed = (32 + Math.min(20, state.elapsed * 0.22)) * speedMult * (guide ? 0.6 : 1);
     state.distance += forwardSpeed * dt;
 
     let inputX = 0;
@@ -504,8 +850,9 @@ function animate() {
     if (keys.has('KeyW') || keys.has('ArrowUp')) inputY += 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) inputY -= 1;
 
-    const targetVx = inputX * 16;
-    const targetVy = inputY * 11;
+    const flightScale = guide ? 0.6 : 1;
+    const targetVx = inputX * 16 * flightScale;
+    const targetVy = inputY * 11 * flightScale;
     state.sleighVel.x = THREE.MathUtils.lerp(state.sleighVel.x, targetVx, 1 - Math.exp(-10 * dt));
     state.sleighVel.y = THREE.MathUtils.lerp(state.sleighVel.y, targetVy, 1 - Math.exp(-10 * dt));
 
@@ -522,13 +869,44 @@ function animate() {
     if (keys.has('KeyF') || mouseLeftDown) fireBazooka();
 
     world.update(dt, forwardSpeed, state.elapsed);
-    enemies.update(dt, forwardSpeed, state.elapsed, state.sleighPos, state.difficulty);
+    if (guide) {
+      if (guide.step === 1) {
+        if (guide.left && guide.right && guide.up && guide.down) {
+          guide.steerConfirm += dt;
+          guide.finishedAction = guide.steerConfirm >= 0.45;
+        }
+      }
+      if (guide.stageRoot) {
+        guide.stageRoot.position.z += forwardSpeed * dt;
+        if (guide.stageRoot.position.z > 12) guide.stageRoot.position.z = -55;
+      }
+      if (guide.target) {
+        const drone = guide.target;
+        const target = drone.group;
+        target.position.z = -32 + Math.sin(state.elapsed * 0.6) * 0.75;
+        target.position.x = drone.baseX + Math.sin(state.elapsed * 0.8) * 0.25;
+        target.position.y = drone.baseY + Math.sin(state.elapsed * 1.5) * 0.25;
+        guide.target.ring.rotation.z += dt * 3;
+      }
+    } else {
+      enemies.update(dt, forwardSpeed, state.elapsed, state.sleighPos, state.difficulty);
+    }
     let nearestDrone = Infinity;
     for (const drone of enemies.drones) {
       nearestDrone = Math.min(nearestDrone, drone.group.position.distanceTo(state.sleighPos));
     }
     audio.setDroneProximity(nearestDrone);
+    // Normal enemy updates are suspended in the tutorial, so tick the target's
+    // hit timer here and restore its original materials when it expires.
+    updateGuideHitFlash(dt);
     weapons.update(dt, forwardSpeed, state.difficulty);
+    showGuideHitFlash();
+    if (guide?.finishedAction) advanceGuide();
+    else if (guide?.target && !enemies.drones.includes(guide.target)) {
+      // A candy shot can destroy the Step 4 target before it is frozen.
+      // Replace it so the cryo lesson always remains completable.
+      makeGuideDrone();
+    }
 
     if (state.comboTimer > 0) {
       state.comboTimer -= dt;
@@ -540,7 +918,7 @@ function animate() {
       sleigh.rig.visible = Math.floor(state.invulnTimer * 18) % 2 === 0;
     } else {
       sleigh.rig.visible = true;
-      if (enemies.checkPlayerCollision(state.sleighPos)) {
+      if (!guide && enemies.checkPlayerCollision(state.sleighPos)) {
         audio.hit();
         state.shield = Math.max(0, state.shield - 25);
         state.combo = 1.0;
@@ -575,7 +953,7 @@ function animate() {
     camera.position.z = THREE.MathUtils.lerp(camera.position.z, 10.2 + cameraKick * 0.18, 1 - Math.exp(-6 * dt));
     camera.lookAt(state.sleighPos.x * 0.45, state.sleighPos.y * 0.5 + 0.5, -18);
     camera.rotateZ(cameraRoll);
-  } else {
+  } else if (!state.running) {
     // Home Screen: Keep camera & skyline still, auto-spin unless user is dragging
     turntable.rotation.x = SHOWCASE_TURNTABLE_TILT;
     if (!isDraggingTurntable) {

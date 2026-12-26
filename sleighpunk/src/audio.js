@@ -1,5 +1,18 @@
 // Procedural Web Audio engine for SLEIGHPUNK 2099 (Master, SFX, Music)
 
+function readVolume(key, fallback) {
+  try {
+    const stored = localStorage.getItem(key);
+    if (stored === null || stored.trim() === '') return fallback;
+    const value = Number(stored);
+    return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback;
+  } catch { return fallback; }
+}
+
+function saveVolume(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch { /* Storage may be unavailable. */ }
+}
+
 class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -7,13 +20,15 @@ class AudioEngine {
     this.sfxGain = null;
 
     this.masterVol = 0.75;
-    this.sfxVol = 0.85;
+    this.musicVolume = readVolume('musicVolume', 0.4);
+    this.sfxVol = readVolume('sfxVolume', 0.9);
     this.musicEnabled = true;
 
     this.music = new Audio('/audio/bgm.mp3');
     this.music.loop = true;
     this.music.preload = 'auto';
-    this.music.volume = 0.28 * this.masterVol;
+    this.music.volume = this.musicVolume * 0.55;
+    this._lastSliderChime = -Infinity;
     this._musicUnlocked = false;
     this._resumePending = null;
     this._droneHum = null;
@@ -54,7 +69,7 @@ class AudioEngine {
 
   setMasterVolume(val) {
     this.masterVol = Math.max(0, Math.min(1, val));
-    this.music.volume = 0.28 * this.masterVol;
+    this.music.muted = !this.musicEnabled || this.masterVol === 0;
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(1.0 * this.masterVol, this.ctx.currentTime, 0.02);
     }
@@ -62,9 +77,24 @@ class AudioEngine {
 
   setSfxVolume(val) {
     this.sfxVol = Math.max(0, Math.min(1, val));
+    saveVolume('sfxVolume', this.sfxVol);
     if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(this.sfxVol, this.ctx.currentTime, 0.02);
+      this.sfxGain.gain.setValueAtTime(this.sfxVol, this.ctx.currentTime);
     }
+  }
+
+  setMusicVolume(val) {
+    this.musicVolume = Math.max(0, Math.min(1, val));
+    saveVolume('musicVolume', this.musicVolume);
+    this.music.volume = this.musicEnabled ? this.musicVolume * 0.55 : 0;
+  }
+
+  previewSfx() {
+    const now = performance.now();
+    if (now - this._lastSliderChime < 150) return;
+    this._lastSliderChime = now;
+    this._tone(880, 870, 0.09, 'sine', 0.055);
+    this._tone(1320, 1305, 0.1, 'sine', 0.025, 0.025);
   }
 
   setMusicEnabled(enabled) {
@@ -80,6 +110,8 @@ class AudioEngine {
   }
 
   _syncMusic() {
+    this.music.volume = this.musicEnabled ? this.musicVolume * 0.55 : 0;
+    this.music.muted = !this.musicEnabled || this.masterVol === 0;
     if (!this.musicEnabled) {
       this.music.pause();
     } else if (this._musicUnlocked && this.music.paused) {
@@ -253,3 +285,56 @@ class AudioEngine {
 }
 
 export const audio = new AudioEngine();
+
+// The settings panel is owned by the page. Add a separate music level control
+// when the page only supplies the master slider and music toggle.
+function bindVolumeControls() {
+  let musicInput = document.getElementById('music-vol');
+  let musicValue = document.getElementById('music-val');
+  if (!musicInput) {
+    const toggleRow = document.getElementById('music-toggle')?.closest('.audio-row');
+    if (toggleRow) {
+      const row = document.createElement('div');
+      row.className = 'audio-row';
+      const label = document.createElement('label');
+      label.htmlFor = 'music-vol';
+      label.textContent = 'MUSIC VOLUME';
+      musicInput = document.createElement('input');
+      musicInput.id = 'music-vol';
+      musicInput.type = 'range';
+      musicInput.min = '0';
+      musicInput.max = '100';
+      musicValue = document.createElement('span');
+      musicValue.id = 'music-val';
+      row.append(label, musicInput, musicValue);
+      toggleRow.before(row);
+    }
+  }
+  if (musicInput) {
+    musicInput.value = String(Math.round(audio.musicVolume * 100));
+    if (musicValue) musicValue.textContent = `${musicInput.value}%`;
+    musicInput.addEventListener('input', () => {
+      audio.setMusicVolume(Number(musicInput.value) / 100);
+      if (musicValue) musicValue.textContent = `${musicInput.value}%`;
+    });
+  }
+
+  const sfxInput = document.getElementById('sfx-vol');
+  const sfxValue = document.getElementById('sfx-val');
+  if (sfxInput) {
+    sfxInput.value = String(Math.round(audio.sfxVol * 100));
+    if (sfxValue) sfxValue.textContent = `${sfxInput.value}%`;
+    sfxInput.addEventListener('input', () => {
+      audio.setSfxVolume(Number(sfxInput.value) / 100);
+      audio.previewSfx();
+    });
+  }
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindVolumeControls, { once: true });
+  } else {
+    bindVolumeControls();
+  }
+}
