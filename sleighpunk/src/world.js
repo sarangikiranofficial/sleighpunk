@@ -1193,6 +1193,67 @@ export function createWorld(scene) {
     }
   }
 
+  function createLandingPad(segment) {
+    const group = new THREE.Group();
+    const baseDisc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 28), greenPadFillMat);
+    baseDisc.rotation.x = -Math.PI / 2;
+    group.add(baseDisc);
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.7, 28), greenPadRingMat);
+    outerRing.rotation.x = -Math.PI / 2;
+    outerRing.position.y = 0.02;
+    group.add(outerRing);
+    const pulseRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.38, 24), greenPadRingMat.clone());
+    pulseRing.rotation.x = -Math.PI / 2;
+    pulseRing.position.y = 0.03;
+    group.add(pulseRing);
+    segment.add(group);
+    const pad = { group, segment, radius: 3.1, delivered: true, outerRing, pulseRing, baseDisc };
+    landingPads.push(pad);
+    return pad;
+  }
+
+  function randomizePads(chunk, previousPattern = null, opening = false) {
+    const { x, width, depth, y } = chunk.padRoof;
+    const maxX = width * 0.5 - 3.1;
+    const maxZ = depth * 0.5 - 3.1;
+    // Keep the pad footprint clear of the roof's vent, hatch and possible tree.
+    const obstacles = [[-width * 0.32, -depth * 0.28],
+      [width * 0.35, -depth * 0.36], [width * 0.34, depth * 0.32]];
+    const clear = (px, pz) => obstacles.every(([ox, oz]) => Math.hypot(px - ox, pz - oz) > 4.1);
+    const patterns = opening && previousPattern !== 'none' ? ['none'] : ['none', 'left', 'right', 'center', 'both'];
+    const choices = patterns.filter((pattern) => pattern !== previousPattern);
+    const pattern = choices[Math.floor(Math.random() * choices.length)] || 'none';
+    const points = [];
+    const lanes = pattern === 'both' ? [1, -1] : pattern === 'left' ? [-1] : pattern === 'right' ? [1] : pattern === 'center' ? [0] : [];
+    for (let i = 0; i < lanes.length; i++) {
+      const lane = lanes[i];
+      let point = null;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const px = lane === 0 ? (Math.random() * 2 - 1) * Math.min(maxX, 0.9)
+          : lane * maxX * (0.45 + Math.random() * 0.55);
+        // Stagger double pads along the roof to keep their hit areas separate.
+        const pz = pattern === 'both' ? (i === 0 ? -1 : 1) * maxZ * (0.85 + Math.random() * 0.15)
+          : (Math.random() * 2 - 1) * maxZ;
+        if (clear(px, pz) && points.every(([qx, qz]) => Math.hypot(px - qx, pz - qz) >= 6.2)) {
+          point = [px, pz];
+          break;
+        }
+      }
+      // A central single pad is always within the roof and clear of props.
+      if (point) points.push(point);
+    }
+    chunk.pattern = pattern;
+    chunk.pads.forEach((pad, i) => {
+      const point = points[i];
+      pad.group.visible = !!point;
+      pad.delivered = !point;
+      if (!point) return;
+      pad.group.position.set(x + point[0], y, point[1]);
+      pad.pulseRing.visible = true;
+      pad.baseDisc.visible = true;
+    });
+  }
+
   function buildSegment(index) {
     const seg = new THREE.Group();
     seg.position.z = 24 - index * SEGMENT_LEN;
@@ -1282,42 +1343,15 @@ export function createWorld(scene) {
       );
     }
 
-    // Glowing gift target above the uneven rooftop snow surface
-    const hasPad = index > 1 && Math.random() < 0.68;
-    let padObj = null;
-    if (hasPad) {
-      const padGroup = new THREE.Group();
-      padGroup.position.set(roofX, roofSnow.centerY + 0.12, 0);
-
-      const baseDisc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 28), greenPadFillMat);
-      baseDisc.rotation.x = -Math.PI / 2;
-      padGroup.add(baseDisc);
-
-      const outerRing = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.7, 28), greenPadRingMat);
-      outerRing.rotation.x = -Math.PI / 2;
-      outerRing.position.y = 0.02;
-      padGroup.add(outerRing);
-
-      const pulseRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.38, 24), greenPadRingMat.clone());
-      pulseRing.rotation.x = -Math.PI / 2;
-      pulseRing.position.y = 0.03;
-      padGroup.add(pulseRing);
-
-      seg.add(padGroup);
-      padObj = {
-        group: padGroup,
-        segment: seg,
-        radius: 3.1,
-        delivered: false,
-        outerRing,
-        pulseRing,
-        baseDisc,
-      };
-      landingPads.push(padObj);
-    }
-
+    const chunk = {
+      group: seg,
+      pads: [createLandingPad(seg), createLandingPad(seg)],
+      padRoof: { x: roofX, width: roofW, depth: roofD, y: roofSnow.topY + 0.12 },
+      pattern: null,
+    };
+    randomizePads(chunk, segments.at(-1)?.pattern, index === 0);
     scene.add(seg);
-    segments.push({ group: seg, pad: padObj });
+    segments.push(chunk);
   }
 
   for (let i = 0; i < SEGMENT_COUNT; i++) {
@@ -1350,11 +1384,11 @@ export function createWorld(scene) {
   scene.add(snowPoints);
 
   function reset() {
-    for (const pad of landingPads) {
-      pad.delivered = false;
-      pad.group.visible = true;
-      pad.pulseRing.visible = true;
-      pad.baseDisc.visible = true;
+    // Process in flight order so neighboring chunks have different patterns.
+    let previousPattern = null;
+    for (const chunk of [...segments].sort((a, b) => b.group.position.z - a.group.position.z)) {
+      randomizePads(chunk, previousPattern, chunk === segments[0]);
+      previousPattern = chunk.pattern;
     }
   }
 
@@ -1370,17 +1404,19 @@ export function createWorld(scene) {
         segObj.group.position.z += forwardSpeed * dt;
         if (segObj.group.position.z > 42) {
           segObj.group.position.z -= totalLen;
-          if (segObj.pad) {
-            segObj.pad.delivered = false;
-            segObj.pad.group.visible = true;
-            segObj.pad.pulseRing.visible = true;
-            segObj.pad.baseDisc.visible = true;
+          // The nearest chunk behind this one supplies the adjacent lane pattern.
+          let neighbor = null;
+          for (const other of segments) {
+            if (other !== segObj && other.group.position.z > segObj.group.position.z
+                && (!neighbor || other.group.position.z < neighbor.group.position.z)) neighbor = other;
           }
+          randomizePads(segObj, neighbor?.pattern);
         }
-        if (segObj.pad && !segObj.pad.delivered) {
+        for (const pad of segObj.pads) {
+          if (pad.delivered) continue;
           const pulse = 0.8 + ((elapsed * 1.1) % 1.0) * 1.0;
-          segObj.pad.pulseRing.scale.set(pulse, pulse, 1);
-          segObj.pad.pulseRing.material.opacity = Math.max(0, 0.75 * (1 - (pulse - 0.8)));
+          pad.pulseRing.scale.set(pulse, pulse, 1);
+          pad.pulseRing.material.opacity = Math.max(0, 0.75 * (1 - (pulse - 0.8)));
         }
       }
     }

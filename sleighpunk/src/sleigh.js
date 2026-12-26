@@ -66,7 +66,10 @@ function createSeatedSanta(scene, showcase = false) {
       if (showcase) {
         const x = source.getX(i);
         const y = source.getY(i);
-        const arm = smooth(Math.abs(x), 0.20, 0.34) * (1 - smooth(y, 0.45, 0.55)) * smooth(y, -0.27, -0.19);
+        // The low outer coat is close to the gloves in height. Only the
+        // outermost vertices participate in the low arm pose.
+        const lowArmMask = Math.max(smooth(Math.abs(x), 0.30, 0.34), smooth(y, -0.16, -0.08));
+        const arm = smooth(Math.abs(x), 0.20, 0.34) * (1 - smooth(y, 0.45, 0.55)) * smooth(y, -0.27, -0.19) * lowArmMask;
         // Reach one arm forward and lift the other toward the shoulder.
         const side = point.x > 0 ? 1 : -1;
         const shoulder = new THREE.Vector3(side * 0.27, 0.61, 0.04);
@@ -80,11 +83,15 @@ function createSeatedSanta(scene, showcase = false) {
           normals.setXYZ(i, normal.x, normal.y, normal.z);
         }
       }
-      const legWeight = 1 - THREE.MathUtils.smoothstep(Math.abs(point.x), 0.24, 0.39);
+      // Below the gloves, both legs need the same bend across their full
+      // width. A lateral fade here leaves the outer shins standing upright.
+      const lowerBody = 1 - smooth(source.getY(i), -0.30, -0.24);
+      const lateralWeight = 1 - smooth(Math.abs(point.x), 0.24, 0.39);
+      const legWeight = THREE.MathUtils.lerp(lateralWeight, 1, lowerBody);
       const hipWeight = 1 - THREE.MathUtils.smoothstep(point.y, hip - 0.08, hip + 0.08);
       const kneeWeight = 1 - THREE.MathUtils.smoothstep(point.y, hip - kneeLength - 0.08, hip - kneeLength + 0.08);
-      const hipAngle = Math.PI * 0.5 * legWeight * hipWeight;
-      const kneeAngle = -Math.PI * 0.5 * legWeight * kneeWeight;
+      const hipAngle = THREE.MathUtils.lerp(Math.PI * 0.5, Math.PI * 0.39, lowerBody) * legWeight * hipWeight;
+      const kneeAngle = -THREE.MathUtils.lerp(Math.PI * 0.5, Math.PI * 0.43, lowerBody) * legWeight * kneeWeight;
       point.y -= hip;
       point.applyAxisAngle(axis, hipAngle);
       point.z += kneeLength;
