@@ -1,3 +1,4 @@
+import { storage } from './storage.js';
 import './style.css';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -129,8 +130,8 @@ const finalGiftsEl = document.getElementById('final-gifts');
 const finalDronesEl = document.getElementById('final-drones');
 
 function updateHighScoreUI() {
-  const bestEasy = Number(localStorage.getItem(BEST_EASY_KEY) || 0);
-  const bestHard = Number(localStorage.getItem(BEST_HARD_KEY) || 0);
+  const bestEasy = Number(storage.getItem(BEST_EASY_KEY) || 0);
+  const bestHard = Number(storage.getItem(BEST_HARD_KEY) || 0);
   bestEasyEl.textContent = `BEST EASY // ${String(bestEasy).padStart(5, '0')}`;
   bestHardEl.textContent = `BEST HARD // ${String(bestHard).padStart(5, '0')}`;
 }
@@ -195,11 +196,11 @@ function setGraphicsQuality(quality) {
     button.classList.toggle('active', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  try { localStorage.setItem('sleighpunk_graphics', quality); } catch {}
+  try { storage.setItem('sleighpunk_graphics', quality); } catch {}
 }
 
 let initialQuality = 'high';
-try { initialQuality = localStorage.getItem('sleighpunk_graphics') || 'high'; } catch {}
+try { initialQuality = storage.getItem('sleighpunk_graphics') || 'high'; } catch {}
 setGraphicsQuality(initialQuality);
 const enemies = createEnemies(scene, {
   onCrash: () => audio.droneCrash(),
@@ -279,7 +280,7 @@ const WORKSHOP_CATALOG = {
 
 function loadTotalGifts() {
   try {
-    return Math.max(0, Math.floor(Number(localStorage.getItem(GIFTS_BANK_KEY) || 0)));
+    return Math.max(0, Math.floor(Number(storage.getItem(GIFTS_BANK_KEY) || 0)));
   } catch {
     return 0;
   }
@@ -287,7 +288,7 @@ function loadTotalGifts() {
 
 function saveTotalGifts(val) {
   try {
-    localStorage.setItem(GIFTS_BANK_KEY, String(Math.max(0, Math.floor(val))));
+    storage.setItem(GIFTS_BANK_KEY, String(Math.max(0, Math.floor(val))));
   } catch {}
 }
 
@@ -302,7 +303,7 @@ function defaultUpgrades() {
 function loadUpgrades() {
   const base = defaultUpgrades();
   try {
-    const raw = JSON.parse(localStorage.getItem(UPGRADES_KEY) || 'null');
+    const raw = JSON.parse(storage.getItem(UPGRADES_KEY) || 'null');
     if (raw && typeof raw === 'object') {
       for (const key of ['bazooka', 'cannon', 'shield']) {
         if (raw[key]) {
@@ -320,7 +321,7 @@ function loadUpgrades() {
 
 function saveUpgrades() {
   try {
-    localStorage.setItem(UPGRADES_KEY, JSON.stringify(upgrades));
+    storage.setItem(UPGRADES_KEY, JSON.stringify(upgrades));
   } catch {}
 }
 
@@ -881,7 +882,7 @@ window.addEventListener('keydown', (event) => {
 
 resetYesBtn.addEventListener('click', () => {
   for (const key of [GIFTS_BANK_KEY, UPGRADES_KEY]) {
-    try { localStorage.removeItem(key); } catch {}
+    try { storage.removeItem(key); } catch {}
   }
   totalGifts = 0;
   if (import.meta.env.DEV) {
@@ -1144,7 +1145,7 @@ function advanceGuide() {
     guideBanner.classList.add('hidden');
     guideComplete.classList.remove('hidden');
     guideActions.hidden = false;
-    try { localStorage.setItem('sleighpunk_tutorial_done', '1'); } catch {}
+    try { storage.setItem('sleighpunk_tutorial_done', '1'); } catch {}
     document.getElementById('guide-start').focus();
     return;
   }
@@ -1599,9 +1600,9 @@ function triggerGameOver() {
   mouseLeftDown = false;
 
   const key = state.difficulty === 'hard' ? BEST_HARD_KEY : BEST_EASY_KEY;
-  const prevBest = Number(localStorage.getItem(key) || 0);
+  const prevBest = Number(storage.getItem(key) || 0);
   if (state.score > prevBest) {
-    localStorage.setItem(key, String(state.score));
+    storage.setItem(key, String(state.score));
   }
   updateHighScoreUI();
 

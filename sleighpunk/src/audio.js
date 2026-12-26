@@ -1,8 +1,9 @@
+import { storage } from './storage.js';
 // Procedural Web Audio engine for SLEIGHPUNK 2099 (Master, SFX, Music)
 
 function readVolume(key, fallback) {
   try {
-    const stored = localStorage.getItem(key);
+    const stored = storage.getItem(key);
     if (stored === null || stored.trim() === '') return fallback;
     const value = Number(stored);
     return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback;
@@ -10,7 +11,7 @@ function readVolume(key, fallback) {
 }
 
 function saveVolume(key, value) {
-  try { localStorage.setItem(key, String(value)); } catch { /* Storage may be unavailable. */ }
+  try { storage.setItem(key, String(value)); } catch { /* Storage may be unavailable. */ }
 }
 
 class AudioEngine {
