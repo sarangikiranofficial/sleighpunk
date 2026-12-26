@@ -1051,6 +1051,31 @@
           transform: scale(0.72);
           transform-origin: top left;
         }
+        #start-screen.landing-overlay { display: block; padding: 0; }
+        #start-screen.landing-overlay > .landing-top-left {
+          position: absolute; top: 12px; left: 3%; width: min(48vw, 460px);
+          transform: none; gap: 7px;
+        }
+        #start-screen.landing-overlay > .mission-blurb {
+          position: absolute; top: 12px; right: 48px; bottom: auto; left: auto;
+          width: min(34vw, 350px); padding: 6px 9px; font-size: 12px; line-height: 1.25;
+        }
+        #start-screen.landing-overlay > .landing-bottom-left {
+          position: absolute; left: 3%; bottom: 8px; width: max-content; max-width: 48vw;
+        }
+        #workshop-screen > .ws-bottom-wrap { left: 0; right: 0; bottom: 0; gap: 2px; }
+        #workshop-screen .ws-bottom-wrap .ws-bottom-panel {
+          width: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 4px 10px;
+        }
+        #workshop-screen .ws-bottom-wrap .ws-title-row { grid-column: 1 / -1; gap: 5px; }
+        #workshop-screen .ws-bottom-wrap .ws-item-name { font-size: 14px; }
+        #workshop-screen .ws-bottom-wrap .ws-arrow { width: 20px; height: 20px; font-size: 10px; }
+        #workshop-screen .ws-bottom-wrap .ws-stats { width: 100%; gap: 6px; }
+        #workshop-screen .ws-bottom-wrap .ws-stat { gap: 2px; }
+        #workshop-screen .ws-bottom-wrap .ws-stat-label { font-size: 9px; gap: 4px; }
+        #workshop-screen .ws-bottom-wrap .ws-stat-track { height: 3px; }
+        #workshop-screen .ws-bottom-wrap .ws-action-btn { min-width: 76px; padding: 5px 7px; font-size: 10px; }
+        #workshop-screen .ws-bottom-wrap .ws-center-hint { font-size: 9px; }
       }
       @media (max-height: 500px), (max-width: 600px) {
         #workshop-screen .ws-bottom-wrap { left: 8px; right: 8px; bottom: 8px; gap: 4px; }
