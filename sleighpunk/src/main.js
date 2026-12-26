@@ -13,6 +13,8 @@ import { createWeapons } from './weapons.js';
 
 const BEST_EASY_KEY = 'sleighpunk_best_easy';
 const BEST_HARD_KEY = 'sleighpunk_best_hard';
+const GIFTS_BANK_KEY = 'sleighpunk_total_gifts';
+const UPGRADES_KEY = 'sleighpunk_upgrades';
 
 // --- DOM Elements ---
 const canvas = document.getElementById('game-canvas');
@@ -20,9 +22,30 @@ const hudEl = document.getElementById('hud');
 const startScreen = document.getElementById('start-screen');
 const gameoverScreen = document.getElementById('gameover-screen');
 const startBtn = document.getElementById('start-btn');
+const upgradesBtn = document.getElementById('upgrades-btn');
 const restartBtn = document.getElementById('restart-btn');
 const menuBtn = document.getElementById('menu-btn');
 const muteBtn = document.getElementById('mute-btn');
+
+// Workshop DOM elements
+const workshopScreen = document.getElementById('workshop-screen');
+const wsTabBtns = Array.from(document.querySelectorAll('.ws-tab'));
+const wsGiftsBadge = document.getElementById('ws-gifts-badge');
+const wsMenuBtn = document.getElementById('ws-menu-btn');
+const wsSettingsBtn = document.getElementById('ws-settings-btn');
+const wsPrevBtn = document.getElementById('ws-prev-btn');
+const wsNextBtn = document.getElementById('ws-next-btn');
+const wsBottomPanel = document.getElementById('ws-bottom-panel');
+const wsItemName = document.getElementById('ws-item-name');
+const wsTierBadge = document.getElementById('ws-tier-badge');
+const wsStat1Label = document.getElementById('ws-stat1-label');
+const wsStat1Val = document.getElementById('ws-stat1-val');
+const wsStat1Fill = document.getElementById('ws-stat1-fill');
+const wsStat2Label = document.getElementById('ws-stat2-label');
+const wsStat2Val = document.getElementById('ws-stat2-val');
+const wsStat2Fill = document.getElementById('ws-stat2-fill');
+const wsActionBtn = document.getElementById('ws-action-btn');
+const wsStatusHint = document.getElementById('ws-status-hint');
 
 const modeEasyBtn = document.getElementById('mode-easy');
 const modeHardBtn = document.getElementById('mode-hard');
@@ -34,6 +57,9 @@ const masterVolInput = document.getElementById('master-vol');
 const masterValEl = document.getElementById('master-val');
 const sfxVolInput = document.getElementById('sfx-vol');
 const sfxValEl = document.getElementById('sfx-val');
+const musicVolInput = document.getElementById('music-vol');
+const musicValEl = document.getElementById('music-val');
+const muteToggleBtn = document.getElementById('mute-toggle');
 const musicToggleBtn = document.getElementById('music-toggle');
 const pauseScreen = document.getElementById('pause-screen');
 const settingsScreen = document.getElementById('settings-screen');
@@ -180,6 +206,151 @@ const enemies = createEnemies(scene, {
 });
 const sleigh = createSleigh();
 
+// --- Workshop Economy & Upgrade Persistence ---
+const WORKSHOP_CATALOG = {
+  bazooka: {
+    name: 'CANDY BAZOOKA',
+    cost: 50,
+    tiers: {
+      1: {
+        badge: 'MK I · STANDARD',
+        stats: [
+          { label: 'POWER', val: 58 },
+          { label: 'BLAST SIZE', val: 48 },
+        ],
+        cloneId: 'bazookaMk1',
+      },
+      2: {
+        badge: 'MK II · UPGRADED',
+        stats: [
+          { label: 'POWER', val: 92 },
+          { label: 'BLAST SIZE', val: 86 },
+        ],
+        cloneId: 'bazookaMk2',
+      },
+    },
+  },
+  cannon: {
+    name: 'CRYO-ORNAMENT CANNON',
+    cost: 75,
+    tiers: {
+      1: {
+        badge: 'MK I · STANDARD',
+        stats: [
+          { label: 'FREEZE RADIUS', val: 52 },
+          { label: 'RECHARGE', val: 54 },
+        ],
+        cloneId: 'cryoMk1',
+      },
+      2: {
+        badge: 'MK II · UPGRADED',
+        stats: [
+          { label: 'FREEZE RADIUS', val: 90 },
+          { label: 'RECHARGE', val: 84 },
+        ],
+        cloneId: 'cryoMk2',
+      },
+    },
+  },
+  shield: {
+    name: 'SLEIGH SHIELD',
+    cost: 60,
+    tiers: {
+      1: {
+        badge: 'MK I · STANDARD',
+        stats: [
+          { label: 'MAX SHIELD', val: 50 },
+          { label: 'DURABILITY', val: 48 },
+        ],
+        cloneId: null,
+      },
+      2: {
+        badge: 'MK II · UPGRADED',
+        stats: [
+          { label: 'MAX SHIELD', val: 94 },
+          { label: 'DURABILITY', val: 88 },
+        ],
+        cloneId: null,
+      },
+    },
+  },
+};
+
+function loadTotalGifts() {
+  try {
+    return Math.max(0, Math.floor(Number(localStorage.getItem(GIFTS_BANK_KEY) || 0)));
+  } catch {
+    return 0;
+  }
+}
+
+function saveTotalGifts(val) {
+  try {
+    localStorage.setItem(GIFTS_BANK_KEY, String(Math.max(0, Math.floor(val))));
+  } catch {}
+}
+
+function defaultUpgrades() {
+  return {
+    bazooka: { unlocked: [1], equipped: 1 },
+    cannon: { unlocked: [1], equipped: 1 },
+    shield: { unlocked: [1], equipped: 1 },
+  };
+}
+
+function loadUpgrades() {
+  const base = defaultUpgrades();
+  try {
+    const raw = JSON.parse(localStorage.getItem(UPGRADES_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      for (const key of ['bazooka', 'cannon', 'shield']) {
+        if (raw[key]) {
+          const unlocked = Array.isArray(raw[key].unlocked)
+            ? Array.from(new Set([1, ...raw[key].unlocked.filter(n => n === 1 || n === 2)]))
+            : [1];
+          const equipped = unlocked.includes(raw[key].equipped) ? raw[key].equipped : 1;
+          base[key] = { unlocked, equipped };
+        }
+      }
+    }
+  } catch {}
+  return base;
+}
+
+function saveUpgrades() {
+  try {
+    localStorage.setItem(UPGRADES_KEY, JSON.stringify(upgrades));
+  } catch {}
+}
+
+let totalGifts = loadTotalGifts();
+const upgrades = loadUpgrades();
+
+if (import.meta.env.DEV) {
+  if (!Number.isFinite(totalGifts) || totalGifts === 0) {
+    totalGifts = 250;
+    saveTotalGifts(totalGifts);
+    if (wsGiftsBadge) wsGiftsBadge.textContent = `🎁 ${totalGifts}`;
+  }
+}
+
+function applyEquippedUpgrades() {
+  sleigh.setBazookaLevel(upgrades.bazooka.equipped);
+  sleigh.setCryoLevel(upgrades.cannon.equipped);
+  sleigh.setShieldLevel(upgrades.shield.equipped);
+}
+applyEquippedUpgrades();
+
+function addGiftsToBank(count = 1) {
+  totalGifts += count;
+  saveTotalGifts(totalGifts);
+  if (wsGiftsBadge) wsGiftsBadge.textContent = `🎁 ${totalGifts}`;
+}
+
+function playUnlockChime() {
+  audio.unlockChime();
+}
+
 // --- Showcase Turntable Platform ---
 function createTurntableGridTexture() {
   const c = document.createElement('canvas');
@@ -289,6 +460,7 @@ const state = {
   giftsDelivered: 0,
   dronesCleared: 0,
   shield: 100,
+  maxShield: 100,
   distance: 0,
   elapsed: 0,
   invulnTimer: 0,
@@ -310,7 +482,7 @@ function showCallout(text, colorClass = 'green') {
   }, 1100);
 }
 
-const weapons = createWeapons(scene, world, enemies, sleigh, {
+const weaponCallbacks = {
   onFireBazooka: () => {
     audio.pew();
     cameraKick = 1;
@@ -350,6 +522,7 @@ const weapons = createWeapons(scene, world, enemies, sleigh, {
       return;
     }
     state.giftsDelivered++;
+    addGiftsToBank(1);
     const lowMult = isLowAltitude ? 1.5 : 1.0;
     const pts = Math.round(250 * state.combo * lowMult);
     addScore(pts);
@@ -358,7 +531,180 @@ const weapons = createWeapons(scene, world, enemies, sleigh, {
       'green'
     );
   },
-});
+};
+const weapons = createWeapons(scene, world, enemies, sleigh, weaponCallbacks);
+
+// Mk II effects live here because the base weapon module exposes only its
+// standard firing and cooldown API. The Mk I path remains unchanged.
+const mk2Discs = [];
+const mk2Cryos = [];
+const mk2Bursts = [];
+const MK2_CRYO_COOLDOWN = 1.8 * 0.65;
+let mk2CryoTimer = 0;
+let mk2DiscTexture;
+
+function getMk2DiscTexture() {
+  if (mk2DiscTexture) return mk2DiscTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#ff1838';
+  ctx.lineWidth = 22;
+  ctx.lineCap = 'round';
+  for (let arm = 0; arm < 6; arm++) {
+    ctx.beginPath();
+    for (let r = 4; r <= 128; r += 2) {
+      const a = arm * Math.PI / 3 + r * 0.025;
+      const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r;
+      if (r === 4) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  mk2DiscTexture = new THREE.CanvasTexture(canvas);
+  mk2DiscTexture.colorSpace = THREE.SRGBColorSpace;
+  return mk2DiscTexture;
+}
+
+function disposeCombatObject(object) {
+  scene.remove(object);
+  const geometries = new Set(), materials = new Set();
+  object.traverse(part => {
+    if (part.geometry) geometries.add(part.geometry);
+    if (part.material) for (const mat of [part.material].flat()) materials.add(mat);
+  });
+  for (const geo of geometries) geo.dispose();
+  for (const mat of materials) mat.dispose();
+}
+
+function fireMk2Disc() {
+  const projectile = new THREE.Group();
+  const spin = new THREE.Group();
+  projectile.add(spin);
+  const face = new THREE.MeshStandardMaterial({ map: getMk2DiscTexture(), emissive: 0xff2244, emissiveIntensity: 0.62, roughness: 0.22 });
+  spin.add(new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.24, 28), face));
+  const rimMat = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffeef2 });
+  for (const [radius, tube, y, mat] of [[0.77, 0.055, 0, rimMat], [0.73, 0.025, 0.11, whiteMat], [0.73, 0.025, -0.11, whiteMat]]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 28), mat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y;
+    spin.add(ring);
+  }
+  projectile.scale.setScalar(1.5);
+  projectile.rotation.x = 0.28;
+  sleigh.getBazookaMuzzleWorldPos(projectile.position);
+  sleigh.triggerBazookaRecoil();
+  scene.add(projectile);
+  mk2Discs.push({ projectile, spin, life: 2.2 });
+  weaponCallbacks.onFireBazooka();
+  return true;
+}
+
+function tossCryo() {
+  if (upgrades.cannon.equipped !== 2) return weapons.tossCryoGrenade();
+  if (mk2CryoTimer > 0) return false;
+  mk2CryoTimer = MK2_CRYO_COOLDOWN;
+  const projectile = new THREE.Group();
+  const ice = new THREE.MeshStandardMaterial({ color: 0x5eeeff, emissive: 0x0099cc, emissiveIntensity: 0.8, flatShading: true, transparent: true, opacity: 0.8 });
+  projectile.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.54, 1), ice));
+  projectile.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshStandardMaterial({ color: 0xe6ffff, emissive: 0x33e6ff, emissiveIntensity: 1.85 })));
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe0b245, metalness: 0.88, roughness: 0.22 });
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.2, 12), gold);
+  cap.position.y = 0.56;
+  const loop = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.026, 8, 16), gold);
+  loop.position.y = 0.72;
+  projectile.add(cap, loop);
+  sleigh.getOrnamentCannonWorldPos(projectile.position);
+  scene.add(projectile);
+  mk2Cryos.push({ projectile, velocity: new THREE.Vector3(0, 4.5, -52), fuse: 0.72 });
+  weaponCallbacks.onTossCryo();
+  return true;
+}
+
+function detonateMk2Cryo(position) {
+  let frozen = 0;
+  for (const drone of enemies.drones) {
+    if (drone.group.position.distanceTo(position) <= 13.5 * 1.6) {
+      if (!drone.frozen) frozen++;
+      enemies.freezeDrone(drone, 3);
+    }
+  }
+  const group = new THREE.Group();
+  group.position.copy(position);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  group.add(new THREE.Mesh(new THREE.RingGeometry(0.4, 0.85, 32), mat));
+  const shardGeo = new THREE.OctahedronGeometry(0.24);
+  const shards = [];
+  for (let i = 0; i < 42; i++) {
+    const shard = new THREE.Mesh(shardGeo, mat);
+    const velocity = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(12 + Math.random() * 14);
+    group.add(shard);
+    shards.push({ shard, velocity });
+  }
+  scene.add(group);
+  mk2Bursts.push({ group, mat, shards, age: 0 });
+  weaponCallbacks.onCryoExplode(frozen);
+}
+
+function updateMk2Weapons(dt) {
+  mk2CryoTimer = Math.max(0, mk2CryoTimer - dt);
+  for (let i = mk2Discs.length - 1; i >= 0; i--) {
+    const d = mk2Discs[i];
+    d.life -= dt;
+    d.projectile.position.z -= 95 * dt;
+    d.spin.rotation.y += 38 * dt;
+    let hit = false;
+    for (let j = enemies.drones.length - 1; j >= 0; j--) {
+      const drone = enemies.drones[j];
+      if (d.projectile.position.distanceTo(drone.group.position) >= drone.radius + 0.95 * 1.5) continue;
+      enemies.removeDrone(j);
+      if (!drone.isTurret && Number.isFinite(drone.health) && enemies.drones.includes(drone)) enemies.removeDrone(j);
+      weaponCallbacks.onDroneDestroyed(drone.frozen);
+      hit = true;
+      break;
+    }
+    if (hit || d.life <= 0) {
+      disposeCombatObject(d.projectile);
+      mk2Discs.splice(i, 1);
+    }
+  }
+  for (let i = mk2Cryos.length - 1; i >= 0; i--) {
+    const c = mk2Cryos[i];
+    c.fuse -= dt;
+    c.velocity.y -= 13 * dt;
+    c.projectile.position.addScaledVector(c.velocity, dt);
+    c.projectile.rotation.x += 7 * dt;
+    c.projectile.rotation.z += 5 * dt;
+    const hit = enemies.drones.some(d => c.projectile.position.distanceTo(d.group.position) < d.radius + 1.05);
+    if (hit || c.fuse <= 0) {
+      detonateMk2Cryo(c.projectile.position);
+      disposeCombatObject(c.projectile);
+      mk2Cryos.splice(i, 1);
+    }
+  }
+  for (let i = mk2Bursts.length - 1; i >= 0; i--) {
+    const b = mk2Bursts[i];
+    b.age += dt;
+    const progress = Math.min(1, b.age / 0.6);
+    b.group.children[0].scale.setScalar(1 + progress * 14 * 1.6);
+    b.mat.opacity = 0.85 * (1 - progress);
+    for (const { shard, velocity } of b.shards) shard.position.addScaledVector(velocity, dt * 1.6);
+    if (progress >= 1) {
+      disposeCombatObject(b.group);
+      mk2Bursts.splice(i, 1);
+    }
+  }
+}
+
+function resetPlayerWeapons() {
+  weapons.reset();
+  for (const { projectile } of [...mk2Discs, ...mk2Cryos]) disposeCombatObject(projectile);
+  for (const { group } of mk2Bursts) disposeCombatObject(group);
+  mk2Discs.length = mk2Cryos.length = mk2Bursts.length = 0;
+  mk2CryoTimer = 0;
+}
 
 function addScore(pts) {
   state.score += pts;
@@ -387,35 +733,67 @@ audioToggleBtn.addEventListener('click', () => {
   openDialog(settingsScreen);
 });
 
-masterVolInput.addEventListener('input', (e) => {
-  audio.init();
-  const val = Number(e.target.value);
-  masterValEl.textContent = `${val}%`;
-  audio.setMasterVolume(val / 100);
-});
+let lastAudibleMaster = audio.masterVol > 0 ? audio.masterVol : 0.75;
+function syncAudioControls() {
+  for (const [input, readout, volume] of [
+    [masterVolInput, masterValEl, audio.masterVol],
+    [sfxVolInput, sfxValEl, audio.sfxVol],
+    [musicVolInput, musicValEl, audio.musicVolume],
+  ]) {
+    input.value = String(Math.round(volume * 100));
+    readout.textContent = input.value + '%';
+  }
+  musicToggleBtn.textContent = audio.musicEnabled ? 'ON' : 'OFF';
+  musicToggleBtn.classList.toggle('active', audio.musicEnabled);
+  musicToggleBtn.setAttribute('aria-pressed', String(audio.musicEnabled));
+  muteToggleBtn.textContent = audio.muted ? 'ON' : 'OFF';
+  muteToggleBtn.classList.toggle('active', audio.muted);
+  muteToggleBtn.setAttribute('aria-pressed', String(audio.muted));
+  const silent = audio.muted || audio.masterVol === 0;
+  muteBtn.textContent = silent ? 'AUDIO: OFF' : 'AUDIO: ON';
+  muteBtn.setAttribute('aria-pressed', String(silent));
+}
 
-sfxVolInput.addEventListener('input', (e) => {
+masterVolInput.addEventListener('input', () => {
   audio.init();
-  const val = Number(e.target.value);
-  sfxValEl.textContent = `${val}%`;
-  audio.setSfxVolume(val / 100);
+  const volume = Number(masterVolInput.value) / 100;
+  if (volume > 0) lastAudibleMaster = volume;
+  audio.setMasterVolume(volume);
+  syncAudioControls();
 });
-
+sfxVolInput.addEventListener('input', () => {
+  audio.init();
+  audio.setSfxVolume(Number(sfxVolInput.value) / 100);
+  audio.previewSfx();
+  syncAudioControls();
+});
+musicVolInput.addEventListener('input', () => {
+  audio.init();
+  audio.setMusicVolume(Number(musicVolInput.value) / 100);
+  syncAudioControls();
+});
 musicToggleBtn.addEventListener('click', () => {
   audio.init();
-  const next = !audio.musicEnabled;
-  audio.setMusicEnabled(next);
-  musicToggleBtn.textContent = next ? 'ON' : 'OFF';
-  musicToggleBtn.classList.toggle('active', next);
+  audio.setMusicEnabled(!audio.musicEnabled);
+  syncAudioControls();
 });
-
-let hudMuted = false;
+muteToggleBtn.addEventListener('click', () => {
+  audio.init();
+  audio.setMuted(!audio.muted);
+  syncAudioControls();
+});
 muteBtn.addEventListener('click', () => {
   audio.init();
-  hudMuted = !hudMuted;
-  audio.setMasterVolume(hudMuted ? 0 : Number(masterVolInput.value) / 100);
-  muteBtn.textContent = hudMuted ? 'AUDIO: OFF' : 'AUDIO: ON';
+  if (audio.muted || audio.masterVol === 0) {
+    if (audio.masterVol === 0) audio.setMasterVolume(lastAudibleMaster);
+    audio.setMuted(false);
+  } else {
+    lastAudibleMaster = audio.masterVol;
+    audio.setMuted(true);
+  }
+  syncAudioControls();
 });
+syncAudioControls();
 
 // --- Input ---
 const keys = new Set();
@@ -469,6 +847,66 @@ document.getElementById('pause-settings-btn').addEventListener('click', () => op
 document.getElementById('pause-tutorial-btn').addEventListener('click', startTutorial);
 document.getElementById('tutorial-btn').addEventListener('click', startTutorial);
 document.getElementById('settings-close-btn').addEventListener('click', closeDialog);
+const resetConfirm = document.getElementById('reset-confirm');
+const resetProgressBtn = document.getElementById('reset-progress-btn');
+const resetCancelBtn = document.getElementById('reset-cancel');
+const resetYesBtn = document.getElementById('reset-yes');
+const resetToast = document.getElementById('reset-toast');
+let resetToastTimer;
+
+function closeResetConfirm() {
+  resetConfirm.classList.add('hidden');
+  settingsScreen.inert = false;
+  resetProgressBtn.focus();
+}
+
+resetProgressBtn.addEventListener('click', () => {
+  settingsScreen.inert = true;
+  resetConfirm.classList.remove('hidden');
+  resetCancelBtn.focus();
+});
+resetCancelBtn.addEventListener('click', closeResetConfirm);
+window.addEventListener('keydown', (event) => {
+  if (resetConfirm.classList.contains('hidden')) return;
+  if (event.code === 'Escape' || event.code === 'KeyP') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) closeResetConfirm();
+  } else if (event.key === 'Tab') {
+    event.preventDefault();
+    (document.activeElement === resetCancelBtn ? resetYesBtn : resetCancelBtn).focus();
+  }
+}, true);
+
+resetYesBtn.addEventListener('click', () => {
+  for (const key of [GIFTS_BANK_KEY, UPGRADES_KEY]) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+  totalGifts = 0;
+  if (import.meta.env.DEV) {
+    totalGifts = 250;
+    saveTotalGifts(totalGifts);
+  }
+  const defaults = defaultUpgrades();
+  for (const slot of ['bazooka', 'cannon', 'shield']) upgrades[slot] = defaults[slot];
+  applyEquippedUpgrades();
+  if (state.running) {
+    state.maxShield = 100;
+    state.shield = Math.min(state.shield, state.maxShield);
+    resetPlayerWeapons();
+  }
+  wsGiftsBadge.textContent = `🎁 ${totalGifts}`;
+  wsTier = 1;
+  if (workshopActive) {
+    rebuildWorkshopModel();
+    updateWorkshopUI();
+  }
+  closeResetConfirm();
+  closeDialog();
+  resetToast.classList.remove('hidden');
+  clearTimeout(resetToastTimer);
+  resetToastTimer = setTimeout(() => resetToast.classList.add('hidden'), 2200);
+});
 guideSkip.addEventListener('click', () => {
   if (!guide || guide.complete) return;
   advanceGuide();
@@ -482,7 +920,8 @@ document.querySelectorAll('[data-quality]').forEach((button) => {
 
 function fireBazooka() {
   if (bazookaCooldown > 0) return false;
-  if (!weapons.fireBazooka()) return false;
+  const fired = upgrades.bazooka.equipped === 2 ? fireMk2Disc() : weapons.fireBazooka();
+  if (!fired) return false;
   bazookaCooldown = BAZOOKA_COOLDOWN;
   return true;
 }
@@ -514,7 +953,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyF' && e.repeat) return;
   if (e.code === 'KeyQ') {
-    weapons.tossCryoGrenade();
+    tossCryo();
   } else if (e.code === 'Space') {
     e.preventDefault();
     weapons.dropGift();
@@ -537,7 +976,7 @@ canvas.addEventListener('mousedown', (e) => {
     mouseLeftDown = true;
     fireBazooka();
   } else if (e.button === 2) {
-    weapons.tossCryoGrenade();
+    tossCryo();
   }
 });
 
@@ -688,7 +1127,7 @@ function showGuideHitFlash() {
 function advanceGuide() {
   const firstStep = guide.step === 0;
   clearGuideStage();
-  weapons.reset();
+  resetPlayerWeapons();
   guide.finishedAction = false;
   guide.step++;
   guideNice.textContent = firstStep ? '' : 'NICE!';
@@ -729,7 +1168,381 @@ function startTutorial() {
   canvas.focus();
 }
 
+// --- Workshop 3D Pedestal Setup ---
+let workshopActive = false;
+let wsCategory = 'bazooka';
+let wsTier = 1;
+let wsSpinY = 0.55;
+let wsPitchX = 0.14;
+let wsDragging = false;
+let wsLastX = 0;
+let wsLastY = 0;
+
+const workshopGroup = new THREE.Group();
+workshopGroup.visible = false;
+workshopGroup.position.set(0, -100, 0); // Isolated cleanly away from the live city
+scene.add(workshopGroup);
+
+// Glowing circular neon pedestal platform
+const wsPedestal = new THREE.Mesh(
+  new THREE.CylinderGeometry(3.2, 3.4, 0.28, 48),
+  [
+    new THREE.MeshStandardMaterial({ color: 0x10172b, roughness: 0.38, metalness: 0.85 }),
+    new THREE.MeshStandardMaterial({ map: createTurntableGridTexture(), roughness: 0.42, metalness: 0.6 }),
+    new THREE.MeshStandardMaterial({ color: 0x080b18, roughness: 0.7 }),
+  ]
+);
+wsPedestal.position.y = -0.14;
+workshopGroup.add(wsPedestal);
+
+const wsPedestalRing = new THREE.Mesh(
+  new THREE.TorusGeometry(3.2, 0.045, 10, 64),
+  new THREE.MeshStandardMaterial({
+    color: 0x00e1ff,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 1.45,
+  })
+);
+wsPedestalRing.rotation.x = Math.PI / 2;
+wsPedestalRing.position.y = 0.02;
+workshopGroup.add(wsPedestalRing);
+
+const wsPedestalOuterRing = new THREE.Mesh(
+  new THREE.TorusGeometry(3.52, 0.018, 6, 64),
+  new THREE.MeshStandardMaterial({
+    color: 0xff2a4b,
+    emissive: 0xff2a4b,
+    emissiveIntensity: 1.1,
+  })
+);
+wsPedestalOuterRing.rotation.x = Math.PI / 2;
+wsPedestalOuterRing.position.y = -0.02;
+workshopGroup.add(wsPedestalOuterRing);
+
+// Hangar backdrop sphere so Workshop always looks like a sleek dark blurred studio
+const wsBackdrop = new THREE.Mesh(
+  new THREE.SphereGeometry(28, 24, 16),
+  new THREE.MeshBasicMaterial({ color: 0x0b0e1e, side: THREE.BackSide, fog: false })
+);
+workshopGroup.add(wsBackdrop);
+
+// A quiet studio wall behind the pedestal, independent of the city scene.
+function createWorkshopBackdropTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#080c1c';
+  ctx.fillRect(0, 0, 1024, 512);
+  for (const [x, y, color] of [[430, 310, '0, 177, 220'], [680, 280, '190, 28, 112']]) {
+    const glow = ctx.createRadialGradient(x, y, 5, x, y, 360);
+    glow.addColorStop(0, `rgba(${color}, .32)`);
+    glow.addColorStop(1, `rgba(${color}, 0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 1024, 512);
+  }
+  ctx.strokeStyle = 'rgba(92, 180, 211, .09)';
+  ctx.lineWidth = 1;
+  for (let x = -512; x < 1536; x += 42) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 270, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - 270, 512); ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+const wsStudioWall = new THREE.Mesh(
+  new THREE.PlaneGeometry(48, 26),
+  new THREE.MeshBasicMaterial({ map: createWorkshopBackdropTexture(), fog: false, toneMapped: false })
+);
+wsStudioWall.position.set(0, 2, -14);
+workshopGroup.add(wsStudioWall);
+
+// Dedicated 3-point Workshop Studio Lights
+const wsKeyLight = new THREE.DirectionalLight(0xfff0dc, 2.2);
+wsKeyLight.position.set(5, 7, 6);
+workshopGroup.add(wsKeyLight);
+
+const wsRimLight = new THREE.DirectionalLight(0x00e1ff, 1.5);
+wsRimLight.position.set(-6, 4, -5);
+workshopGroup.add(wsRimLight);
+
+const wsAccentLight = new THREE.DirectionalLight(0xff2a4b, 0.85);
+wsAccentLight.position.set(4, -2, -5);
+workshopGroup.add(wsAccentLight);
+
+const wsHemi = new THREE.HemisphereLight(0x4a6aa8, 0x0b0d1a, 0.9);
+workshopGroup.add(wsHemi);
+
+// Pivot for the rotating item on top of the pedestal
+const wsItemPivot = new THREE.Group();
+workshopGroup.add(wsItemPivot);
+
+let wsClonedMesh = null;
+let wsOwnedMaterials = [];
+
+function clearWorkshopItem() {
+  if (wsClonedMesh) {
+    wsItemPivot.remove(wsClonedMesh);
+    wsClonedMesh = null;
+  }
+  if (sleigh.root.parent === wsItemPivot) {
+    // Park the live rig on the hidden home turntable, never on the weapon pivot.
+    turntable.add(sleigh.root);
+  }
+  for (const material of wsOwnedMaterials) material.dispose();
+  wsOwnedMaterials = [];
+  wsItemPivot.position.set(0, 0, 0);
+  wsItemPivot.scale.setScalar(1);
+}
+
+function rebuildWorkshopModel() {
+  clearWorkshopItem();
+  const catData = WORKSHOP_CATALOG[wsCategory];
+  const tierData = catData.tiers[wsTier];
+
+  if (wsCategory === 'shield') {
+    // Show the full sleigh on the pedestal with live Shield Mk I / Mk II preview
+    wsItemPivot.add(sleigh.root);
+    sleigh.root.scale.setScalar(0.76);
+    sleigh.root.visible = true;
+    sleigh.root.position.set(0, 0.72, 0.65);
+    sleigh.root.rotation.set(0, 0, 0);
+    sleigh.rig.position.y = 0;
+    sleigh.rig.visible = true;
+    sleigh.setShowcaseMode(true);
+    sleigh.setBazookaLevel(upgrades.bazooka.equipped);
+    sleigh.setCryoLevel(upgrades.cannon.equipped);
+    sleigh.setShieldLevel(wsTier);
+    if (wsTier === 2) sleigh.triggerShieldFlash();
+    wsItemPivot.position.set(0, 0, 0);
+    sleigh.root.matrixWorldNeedsUpdate = true;
+    sleigh.root.updateMatrixWorld(true);
+  } else {
+    // Keep sleigh parked off the workshop pivot while showing a centered standalone weapon clone
+    const clone = sleigh.getWeaponClone(tierData.cloneId);
+    if (clone) {
+      clone.traverse(child => {
+        child.visible = true;
+        child.matrixWorldNeedsUpdate = true;
+        if (!child.isMesh) return;
+        const copy = material => {
+          const owned = material.clone();
+          wsOwnedMaterials.push(owned);
+          return owned;
+        };
+        child.material = Array.isArray(child.material) ? child.material.map(copy) : copy(child.material);
+      });
+      // Center bounding box cleanly above the glowing pedestal
+      clone.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(clone);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.5);
+      const targetSize = 3.1 * 1.3;
+      const scale = targetSize / maxDim;
+
+      const holder = new THREE.Group();
+      clone.position.sub(center);
+      holder.add(clone);
+      holder.scale.setScalar(scale);
+      // Slight angled hero orientation
+      holder.rotation.y = Math.PI * 0.5;
+      holder.updateMatrixWorld(true);
+      const mountedBounds = new THREE.Box3().setFromObject(holder);
+      wsItemPivot.position.y = 0.18 - mountedBounds.min.y;
+      wsClonedMesh = holder;
+      holder.visible = true;
+      holder.matrixWorldNeedsUpdate = true;
+      wsItemPivot.add(holder);
+    }
+    wsItemPivot.position.x = 0;
+    wsItemPivot.position.z = 0;
+  }
+  wsItemPivot.visible = true;
+  wsItemPivot.matrixWorldNeedsUpdate = true;
+  wsItemPivot.updateWorldMatrix(true, true);
+}
+
+function updateWorkshopUI() {
+  const catData = WORKSHOP_CATALOG[wsCategory];
+  const tierData = catData.tiers[wsTier];
+  const slot = upgrades[wsCategory];
+  const isUnlocked = slot.unlocked.includes(wsTier);
+  const isEquipped = slot.equipped === wsTier;
+
+  wsGiftsBadge.textContent = `🎁 ${totalGifts}`;
+  wsTabBtns.forEach(btn => {
+    const active = btn.dataset.wsTab === wsCategory;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+
+  wsItemName.textContent = catData.name;
+  wsTierBadge.textContent = wsTier === 1 ? 'MK I' : 'MK II';
+  wsTierBadge.classList.toggle('mk2', wsTier === 2);
+
+  wsStat1Label.textContent = tierData.stats[0].label;
+  wsStat1Val.textContent = `${tierData.stats[0].val}%`;
+  wsStat1Fill.style.width = `${tierData.stats[0].val}%`;
+
+  wsStat2Label.textContent = tierData.stats[1].label;
+  wsStat2Val.textContent = `${tierData.stats[1].val}%`;
+  wsStat2Fill.style.width = `${tierData.stats[1].val}%`;
+
+  wsStatusHint.textContent = '';
+  wsActionBtn.classList.remove('locked', 'equipped');
+  wsActionBtn.disabled = false;
+
+  if (isEquipped) {
+    wsActionBtn.textContent = 'EQUIPPED ✓';
+    wsActionBtn.classList.add('equipped');
+    wsActionBtn.disabled = true;
+  } else if (isUnlocked) {
+    wsActionBtn.textContent = 'EQUIP';
+  } else {
+    const cost = catData.cost;
+    wsActionBtn.textContent = `UNLOCK (${cost} 🎁)`;
+    wsActionBtn.classList.add('locked');
+    if (totalGifts < cost) {
+      wsActionBtn.disabled = true;
+      wsStatusHint.textContent = `Need ${cost - totalGifts} more gifts`;
+    }
+  }
+}
+
+function selectWorkshopCategory(cat) {
+  wsCategory = cat;
+  wsTier = upgrades[cat].equipped;
+  wsSpinY = cat === 'shield' ? 0.62 : 0.45;
+  wsPitchX = cat === 'shield' ? 0.08 : 0.06;
+  rebuildWorkshopModel();
+  updateWorkshopUI();
+}
+
+function openWorkshop() {
+  audio.init();
+  workshopActive = true;
+  startScreen.classList.add('hidden');
+  gameoverScreen.classList.add('hidden');
+  hudEl.classList.add('hidden');
+  workshopScreen.classList.remove('hidden');
+
+  turntable.visible = false;
+  showcaseLights.visible = false;
+  workshopGroup.visible = true;
+
+  wsCategory = 'bazooka';
+  wsTier = upgrades.bazooka.equipped;
+  wsSpinY = 0.45;
+  wsPitchX = 0.06;
+  rebuildWorkshopModel();
+  updateWorkshopUI();
+}
+
+function closeWorkshop() {
+  if (!workshopActive) return;
+  workshopActive = false;
+  wsDragging = false;
+  canvas.style.cursor = '';
+  workshopScreen.classList.add('hidden');
+  clearWorkshopItem();
+  workshopGroup.visible = false;
+
+  applyEquippedUpgrades();
+  enterShowcase();
+  startScreen.classList.remove('hidden');
+}
+
+upgradesBtn?.addEventListener('click', openWorkshop);
+wsMenuBtn?.addEventListener('click', closeWorkshop);
+wsSettingsBtn?.addEventListener('click', () => {
+  audio.init();
+  openDialog(settingsScreen);
+});
+
+wsTabBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    audio.init();
+    selectWorkshopCategory(btn.dataset.wsTab);
+  });
+});
+
+wsPrevBtn?.addEventListener('click', () => {
+  wsTier = wsTier === 1 ? 2 : 1;
+  rebuildWorkshopModel();
+  updateWorkshopUI();
+});
+
+wsNextBtn?.addEventListener('click', () => {
+  wsTier = wsTier === 1 ? 2 : 1;
+  rebuildWorkshopModel();
+  updateWorkshopUI();
+});
+
+wsActionBtn?.addEventListener('click', () => {
+  const catData = WORKSHOP_CATALOG[wsCategory];
+  const slot = upgrades[wsCategory];
+  const isUnlocked = slot.unlocked.includes(wsTier);
+
+  if (!isUnlocked) {
+    if (totalGifts < catData.cost) return;
+    totalGifts -= catData.cost;
+    saveTotalGifts(totalGifts);
+    slot.unlocked.push(wsTier);
+    slot.equipped = wsTier;
+    saveUpgrades();
+    applyEquippedUpgrades();
+    playUnlockChime();
+    wsBottomPanel.classList.remove('ws-unlock-pulse');
+    void wsBottomPanel.offsetWidth;
+    wsBottomPanel.classList.add('ws-unlock-pulse');
+    if (wsCategory === 'shield') sleigh.triggerShieldFlash();
+  } else if (slot.equipped !== wsTier) {
+    slot.equipped = wsTier;
+    saveUpgrades();
+    applyEquippedUpgrades();
+    if (wsCategory === 'shield' && wsTier === 2) sleigh.triggerShieldFlash();
+  }
+
+  updateWorkshopUI();
+});
+
+// Workshop 360° pointer/touch drag rotation on the canvas
+canvas.addEventListener('pointerdown', (e) => {
+  if (!workshopActive || activeDialog) return;
+  wsDragging = true;
+  wsLastX = e.clientX;
+  wsLastY = e.clientY;
+  canvas.style.cursor = 'grabbing';
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!wsDragging || !workshopActive) return;
+  const dx = e.clientX - wsLastX;
+  const dy = e.clientY - wsLastY;
+  wsLastX = e.clientX;
+  wsLastY = e.clientY;
+  wsSpinY += dx * 0.011;
+  wsPitchX = THREE.MathUtils.clamp(wsPitchX + dy * 0.006, -0.42, 0.52);
+});
+
+function endWorkshopDrag() {
+  if (!wsDragging) return;
+  wsDragging = false;
+  canvas.style.cursor = '';
+}
+window.addEventListener('pointerup', endWorkshopDrag);
+window.addEventListener('pointercancel', endWorkshopDrag);
+
 function startGame() {
+  if (workshopActive) {
+    workshopActive = false;
+    workshopScreen.classList.add('hidden');
+    clearWorkshopItem();
+    workshopGroup.visible = false;
+  }
+  applyEquippedUpgrades();
   clearGuide();
   state.paused = false;
   pauseScreen.classList.add('hidden');
@@ -748,7 +1561,9 @@ function startGame() {
   state.comboTimer = 0;
   state.giftsDelivered = 0;
   state.dronesCleared = 0;
-  state.shield = 100;
+  state.maxShield = upgrades.shield.equipped === 2 ? 150 : 100;
+  state.shield = state.maxShield;
+  shieldFill.style.width = '100%';
   state.distance = 0;
   state.elapsed = 0;
   state.invulnTimer = 0;
@@ -768,7 +1583,7 @@ function startGame() {
 
   world.reset();
   enemies.reset();
-  weapons.reset();
+  resetPlayerWeapons();
 
   startScreen.classList.add('hidden');
   gameoverScreen.classList.add('hidden');
@@ -812,7 +1627,7 @@ function returnToMenu() {
   startScreen.classList.remove('hidden');
   world.reset();
   enemies.reset();
-  weapons.reset();
+  resetPlayerWeapons();
   enterShowcase();
 }
 
@@ -900,6 +1715,7 @@ function animate() {
     // hit timer here and restore its original materials when it expires.
     updateGuideHitFlash(dt);
     weapons.update(dt, forwardSpeed, state.difficulty);
+    updateMk2Weapons(dt);
     showGuideHitFlash();
     if (guide?.finishedAction) advanceGuide();
     else if (guide?.target && !enemies.drones.includes(guide.target)) {
@@ -920,11 +1736,13 @@ function animate() {
       sleigh.rig.visible = true;
       if (!guide && enemies.checkPlayerCollision(state.sleighPos)) {
         audio.hit();
-        state.shield = Math.max(0, state.shield - 25);
+        sleigh.triggerShieldFlash();
+        const hitDmg = 25;
+        state.shield = Math.max(0, state.shield - hitDmg);
         state.combo = 1.0;
         state.invulnTimer = 1.1;
         state.shake = 0.45;
-        showCallout('SHIELD HIT -25%', 'magenta');
+        showCallout(`SHIELD HIT -${hitDmg}`, 'magenta');
         if (state.shield <= 0) {
           triggerGameOver();
         }
@@ -934,12 +1752,14 @@ function animate() {
     scoreVal.textContent = state.score.toLocaleString();
     comboVal.textContent = `x${state.combo.toFixed(1)} STREAK`;
     giftsVal.textContent = state.giftsDelivered;
-    shieldFill.style.width = `${state.shield}%`;
+    shieldFill.style.width = `${100 * state.shield / state.maxShield}%`;
     distVal.textContent = `${Math.floor(state.distance)} m`;
 
     const cds = weapons.getCooldownRatios();
-    cdBazooka.style.width = `${Math.min(1, cds.bazooka) * 100}%`;
-    cdCryo.style.width = `${Math.min(1, cds.cryo) * 100}%`;
+    const bazookaRatio = upgrades.bazooka.equipped === 2 ? 1 - bazookaCooldown / BAZOOKA_COOLDOWN : cds.bazooka;
+    cdBazooka.style.width = `${THREE.MathUtils.clamp(bazookaRatio, 0, 1) * 100}%`;
+    const cryoRatio = upgrades.cannon.equipped === 2 ? 1 - mk2CryoTimer / MK2_CRYO_COOLDOWN : cds.cryo;
+    cdCryo.style.width = `${THREE.MathUtils.clamp(cryoRatio, 0, 1) * 100}%`;
     cdGift.style.width = `${Math.min(1, cds.gift) * 100}%`;
 
     state.shake = Math.max(0, state.shake - dt * 1.4);
@@ -953,6 +1773,22 @@ function animate() {
     camera.position.z = THREE.MathUtils.lerp(camera.position.z, 10.2 + cameraKick * 0.18, 1 - Math.exp(-6 * dt));
     camera.lookAt(state.sleighPos.x * 0.45, state.sleighPos.y * 0.5 + 0.5, -18);
     camera.rotateZ(cameraRoll);
+  } else if (workshopActive) {
+    // Workshop Interactive 3D Pedestal
+    if (!wsDragging) {
+      wsSpinY += dt * 0.42;
+    }
+    wsItemPivot.rotation.set(wsPitchX, wsSpinY, 0);
+    if (wsCategory === 'shield') {
+      sleigh.update(dt, 0, 0, 0.5);
+      sleigh.rig.position.y = 0;
+      sleigh.root.position.y = 0.72;
+    }
+    const camZ = wsCategory === 'shield' ? 8.2 : 5.4;
+    const camY = wsCategory === 'shield' ? -97.6 : -98.0;
+    const lookY = wsCategory === 'shield' ? -99.2 : -99.1;
+    camera.position.set(0, camY, camZ);
+    camera.lookAt(0, lookY, 0);
   } else if (!state.running) {
     // Home Screen: Keep camera & skyline still, auto-spin unless user is dragging
     turntable.rotation.x = SHOWCASE_TURNTABLE_TILT;

@@ -19,15 +19,17 @@ class AudioEngine {
     this.masterGain = null;
     this.sfxGain = null;
 
-    this.masterVol = 0.75;
+    this.masterVol = readVolume('masterVolume', 0.75);
     this.musicVolume = readVolume('musicVolume', 0.4);
     this.sfxVol = readVolume('sfxVolume', 0.9);
-    this.musicEnabled = true;
+    this.musicEnabled = readVolume('musicEnabled', 1) !== 0;
+    this.muted = readVolume('audioMuted', 0) === 1;
 
     this.music = new Audio('/audio/bgm.mp3');
     this.music.loop = true;
     this.music.preload = 'auto';
-    this.music.volume = this.musicVolume * 0.55;
+    this.music.volume = this.musicVolume * 0.55 * this.masterVol;
+    this.music.muted = this.muted || !this.musicEnabled || this.masterVol === 0;
     this._lastSliderChime = -Infinity;
     this._musicUnlocked = false;
     this._resumePending = null;
@@ -42,7 +44,7 @@ class AudioEngine {
       this.ctx = new AudioCtx();
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 1.0 * this.masterVol;
+      this.masterGain.gain.value = this.muted ? 0 : this.masterVol;
       this.masterGain.connect(this.ctx.destination);
 
       this.sfxGain = this.ctx.createGain();
@@ -69,9 +71,21 @@ class AudioEngine {
 
   setMasterVolume(val) {
     this.masterVol = Math.max(0, Math.min(1, val));
-    this.music.muted = !this.musicEnabled || this.masterVol === 0;
+    saveVolume('masterVolume', this.masterVol);
+    this._syncLevels();
+  }
+
+  setMuted(muted) {
+    this.muted = !!muted;
+    saveVolume('audioMuted', Number(this.muted));
+    this._syncLevels();
+  }
+
+  _syncLevels() {
+    this.music.volume = this.musicVolume * 0.55 * this.masterVol;
+    this.music.muted = this.muted || !this.musicEnabled || this.masterVol === 0;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(1.0 * this.masterVol, this.ctx.currentTime, 0.02);
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.masterVol, this.ctx.currentTime);
     }
   }
 
@@ -86,7 +100,7 @@ class AudioEngine {
   setMusicVolume(val) {
     this.musicVolume = Math.max(0, Math.min(1, val));
     saveVolume('musicVolume', this.musicVolume);
-    this.music.volume = this.musicEnabled ? this.musicVolume * 0.55 : 0;
+    this._syncLevels();
   }
 
   previewSfx() {
@@ -99,6 +113,7 @@ class AudioEngine {
 
   setMusicEnabled(enabled) {
     this.musicEnabled = !!enabled;
+    saveVolume('musicEnabled', Number(this.musicEnabled));
     this._syncMusic();
   }
 
@@ -110,8 +125,7 @@ class AudioEngine {
   }
 
   _syncMusic() {
-    this.music.volume = this.musicEnabled ? this.musicVolume * 0.55 : 0;
-    this.music.muted = !this.musicEnabled || this.masterVol === 0;
+    this._syncLevels();
     if (!this.musicEnabled) {
       this.music.pause();
     } else if (this._musicUnlocked && this.music.paused) {
@@ -144,6 +158,12 @@ class AudioEngine {
     osc.onended = () => { osc.disconnect(); filter?.disconnect(); gain.disconnect(); };
     osc.start(now);
     osc.stop(now + dur);
+  }
+
+  unlockChime() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      this._tone(freq, freq, 0.34, 'triangle', 0.14, i * 0.085);
+    });
   }
 
   setDroneProximity(distance = Infinity) {
@@ -285,56 +305,3 @@ class AudioEngine {
 }
 
 export const audio = new AudioEngine();
-
-// The settings panel is owned by the page. Add a separate music level control
-// when the page only supplies the master slider and music toggle.
-function bindVolumeControls() {
-  let musicInput = document.getElementById('music-vol');
-  let musicValue = document.getElementById('music-val');
-  if (!musicInput) {
-    const toggleRow = document.getElementById('music-toggle')?.closest('.audio-row');
-    if (toggleRow) {
-      const row = document.createElement('div');
-      row.className = 'audio-row';
-      const label = document.createElement('label');
-      label.htmlFor = 'music-vol';
-      label.textContent = 'MUSIC VOLUME';
-      musicInput = document.createElement('input');
-      musicInput.id = 'music-vol';
-      musicInput.type = 'range';
-      musicInput.min = '0';
-      musicInput.max = '100';
-      musicValue = document.createElement('span');
-      musicValue.id = 'music-val';
-      row.append(label, musicInput, musicValue);
-      toggleRow.before(row);
-    }
-  }
-  if (musicInput) {
-    musicInput.value = String(Math.round(audio.musicVolume * 100));
-    if (musicValue) musicValue.textContent = `${musicInput.value}%`;
-    musicInput.addEventListener('input', () => {
-      audio.setMusicVolume(Number(musicInput.value) / 100);
-      if (musicValue) musicValue.textContent = `${musicInput.value}%`;
-    });
-  }
-
-  const sfxInput = document.getElementById('sfx-vol');
-  const sfxValue = document.getElementById('sfx-val');
-  if (sfxInput) {
-    sfxInput.value = String(Math.round(audio.sfxVol * 100));
-    if (sfxValue) sfxValue.textContent = `${sfxInput.value}%`;
-    sfxInput.addEventListener('input', () => {
-      audio.setSfxVolume(Number(sfxInput.value) / 100);
-      audio.previewSfx();
-    });
-  }
-}
-
-if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindVolumeControls, { once: true });
-  } else {
-    bindVolumeControls();
-  }
-}

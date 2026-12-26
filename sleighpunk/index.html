@@ -486,6 +486,17 @@
       }
       .menu-dialog.hidden { display: none !important; }
       #pause-screen { position: fixed; inset: 0; z-index: 9999; }
+      #reset-confirm { z-index: 10001; }
+      .settings-reset { margin: 18px 0; padding-top: 14px; border-top: 1px solid #29445a; }
+      #reset-progress-btn { color: #ff8396; border-color: #a73d56; background: transparent; }
+      #reset-confirm .menu-card { background: rgba(10, 16, 32, .94); border-color: #a73d56; backdrop-filter: blur(14px); }
+      #reset-confirm h2 { color: #ff8297; }
+      #reset-confirm p { color: #d0dced; line-height: 1.5; margin: 0 0 20px; }
+      .reset-actions { display: flex; gap: 10px; justify-content: flex-end; }
+      #reset-yes { background: #a91d3b; border-color: #ff4b6b; color: #fff; }
+      #reset-yes:hover { background: #d12b4b; border-color: #ff8297; }
+      #reset-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 10002; padding: 10px 18px; color: #2dff9a; background: #091b28; border: 1px solid #2dff9a; font: 700 13px ui-monospace, Consolas, monospace; pointer-events: none; }
+      #reset-toast.hidden { display: none; }
       .menu-card {
         width: min(440px, 100%); max-height: 90vh; overflow: auto; padding: 24px;
         background: rgba(9, 17, 34, 0.96); border: 1px solid #237c91;
@@ -503,7 +514,7 @@
       #tutorial-btn { align-self: flex-start; }
       #settings-screen, #tutorial-screen { z-index: 60; }
       #settings-screen #audio-panel {
-        display: grid; gap: 16px; margin: 0 0 18px; width: 100%; padding: 0;
+        display: grid; gap: 10px; margin: 0 0 14px; width: 100%; padding: 0;
         background: none; border: 0; clip-path: none; backdrop-filter: none;
       }
       #settings-screen .audio-row { display: flex; align-items: center; gap: 10px; font: 700 13px ui-monospace, Consolas, monospace; }
@@ -554,6 +565,471 @@
       #guide-complete #guide-actions { justify-content: center; flex-wrap: wrap; gap: 12px; }
       #guide-complete button { cursor: pointer; padding: 12px 20px; color: #bff8ff; background: #101d31; border: 1px solid #257f96; font: 700 14px 'Orbitron', sans-serif; }
       #guide-complete #guide-start { background: #00e1ff; color: #071320; border-color: #9ff5ff; box-shadow: 0 0 18px #00e1ff66; }
+
+      /* --- WORKSHOP / UPGRADES OVERLAY --- */
+      #start-screen .left-sub-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        pointer-events: auto;
+      }
+
+      #upgrades-btn {
+        pointer-events: auto;
+        cursor: pointer;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.78rem;
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        padding: 10px 20px;
+        color: #00e1ff;
+        background: rgba(8, 16, 36, 0.84);
+        border: 1.5px solid rgba(0, 225, 255, 0.72);
+        box-shadow: 0 0 14px rgba(0, 225, 255, 0.25), inset 0 0 10px rgba(0, 225, 255, 0.08);
+        clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+        backdrop-filter: blur(6px);
+        transition: all 0.15s ease;
+      }
+
+      #upgrades-btn:hover {
+        color: #ffffff;
+        background: rgba(0, 225, 255, 0.22);
+        box-shadow: 0 0 22px rgba(0, 225, 255, 0.55);
+        transform: translateY(-1px);
+      }
+
+      #workshop-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 35;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: clamp(18px, 2.8vw, 32px);
+        background:
+          radial-gradient(circle at 50% 46%, rgba(8, 14, 34, 0.06) 0%, rgba(7, 8, 22, 0.52) 56%, rgba(4, 5, 16, 0.88) 100%);
+      }
+
+      #workshop-screen.hidden {
+        display: none !important;
+      }
+
+      .ws-topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        pointer-events: none;
+      }
+
+      .ws-tabs {
+        display: inline-flex;
+        gap: 10px;
+        padding: 6px;
+        background: rgba(7, 12, 28, 0.72);
+        border: 1px solid rgba(0, 225, 255, 0.3);
+        backdrop-filter: blur(10px);
+        border-radius: 999px;
+        pointer-events: auto;
+      }
+
+      .ws-tab {
+        cursor: pointer;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #8ea6cc;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.75rem;
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        padding: 9px 22px;
+        border-radius: 999px;
+        transition: all 0.16s ease;
+      }
+
+      .ws-tab:hover {
+        color: #e6f4ff;
+      }
+
+      .ws-tab.active {
+        color: #05101e;
+        background: linear-gradient(90deg, #00e1ff, #6af3ff);
+        border-color: #a6f8ff;
+        box-shadow: 0 0 18px rgba(0, 225, 255, 0.55);
+      }
+
+      .ws-topright {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        pointer-events: auto;
+      }
+
+      .ws-gifts-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 10px 18px;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.88rem;
+        font-weight: 900;
+        letter-spacing: 0.1em;
+        color: #2dff9a;
+        background: rgba(8, 18, 30, 0.82);
+        border: 1.5px solid rgba(45, 255, 154, 0.6);
+        box-shadow: 0 0 16px rgba(45, 255, 154, 0.22);
+        backdrop-filter: blur(8px);
+      }
+
+      .ws-menu-btn {
+        cursor: pointer;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.75rem;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        padding: 11px 18px;
+        color: #d6ecff;
+        background: rgba(8, 13, 30, 0.82);
+        border: 1px solid rgba(0, 225, 255, 0.5);
+        backdrop-filter: blur(8px);
+        transition: all 0.15s ease;
+      }
+
+      .ws-menu-btn:hover {
+        background: rgba(0, 225, 255, 0.18);
+        border-color: #00e1ff;
+        color: #ffffff;
+      }
+
+      #workshop-screen .gear-btn {
+        width: 42px;
+        height: 42px;
+        border-radius: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(8, 13, 30, 0.82);
+        color: #00e1ff;
+        border: 1.5px solid rgba(0, 225, 255, 0.72);
+        box-shadow: 0 0 14px rgba(0, 225, 255, 0.22);
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+
+      #workshop-screen .gear-btn:hover {
+        background: rgba(0, 225, 255, 0.2);
+        transform: rotate(30deg);
+      }
+
+      .ws-center-hint {
+        position: absolute;
+        left: 50%;
+        bottom: 196px;
+        transform: translateX(-50%);
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.64rem;
+        font-weight: 700;
+        letter-spacing: 0.22em;
+        color: rgba(168, 214, 245, 0.68);
+        text-shadow: 0 0 8px rgba(0, 225, 255, 0.35);
+        pointer-events: none;
+        white-space: nowrap;
+      }
+
+      .ws-bottom-wrap {
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+      }
+
+      .ws-bottom-panel {
+        width: min(760px, 100%);
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 18px 22px;
+        background: rgba(7, 12, 28, 0.82);
+        border: 1px solid rgba(0, 225, 255, 0.42);
+        border-bottom: 2px solid rgba(255, 42, 75, 0.7);
+        box-shadow: 0 0 32px rgba(0, 225, 255, 0.18), 0 12px 42px rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(12px);
+        pointer-events: auto;
+        transition: box-shadow 0.25s ease, border-color 0.25s ease;
+      }
+
+      .ws-bottom-panel.ws-unlock-pulse {
+        animation: wsUnlockGlow 0.9s ease-out;
+      }
+
+      @keyframes wsUnlockGlow {
+        0% {
+          box-shadow: 0 0 60px rgba(45, 255, 154, 0.85), 0 0 28px rgba(0, 225, 255, 0.75);
+          border-color: #2dff9a;
+        }
+        100% {
+          box-shadow: 0 0 32px rgba(0, 225, 255, 0.18), 0 12px 42px rgba(0, 0, 0, 0.55);
+          border-color: rgba(0, 225, 255, 0.42);
+        }
+      }
+
+      .ws-arrow {
+        flex-shrink: 0;
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        font-size: 1.15rem;
+        color: #00e1ff;
+        background: rgba(12, 22, 46, 0.9);
+        border: 1.5px solid rgba(0, 225, 255, 0.55);
+        transition: all 0.14s ease;
+      }
+
+      .ws-arrow:hover {
+        color: #ffffff;
+        background: rgba(0, 225, 255, 0.24);
+        box-shadow: 0 0 16px rgba(0, 225, 255, 0.45);
+      }
+
+      .ws-info {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .ws-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .ws-item-name {
+        font-family: 'Orbitron', sans-serif;
+        font-size: clamp(0.95rem, 2vw, 1.25rem);
+        font-weight: 900;
+        letter-spacing: 0.12em;
+        color: #f0f9ff;
+        text-shadow: 0 0 12px rgba(0, 225, 255, 0.4);
+      }
+
+      .ws-tier-badge {
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.68rem;
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        padding: 4px 10px;
+        border: 1px solid rgba(0, 225, 255, 0.55);
+        color: #00e1ff;
+        background: rgba(0, 225, 255, 0.12);
+      }
+
+      .ws-tier-badge.mk2 {
+        border-color: rgba(255, 42, 75, 0.78);
+        color: #ff6b84;
+        background: rgba(255, 42, 75, 0.16);
+      }
+
+      .ws-stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .ws-stat {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .ws-stat-label {
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.62rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        color: #9bb4d9;
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .ws-stat-track {
+        height: 7px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(0, 225, 255, 0.25);
+        overflow: hidden;
+      }
+
+      .ws-stat-fill {
+        height: 100%;
+        width: 50%;
+        background: linear-gradient(90deg, #00e1ff, #2dff9a);
+        box-shadow: 0 0 10px rgba(0, 225, 255, 0.6);
+        transition: width 0.28s ease;
+      }
+
+      .ws-action-col {
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+      }
+
+      .ws-action-btn {
+        cursor: pointer;
+        min-width: 176px;
+        padding: 13px 20px;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.78rem;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        border: 1.5px solid #00e1ff;
+        color: #061322;
+        background: linear-gradient(90deg, #00e1ff, #6bf0ff);
+        box-shadow: 0 0 18px rgba(0, 225, 255, 0.4);
+        clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+        transition: all 0.15s ease;
+      }
+
+      .ws-action-btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 0 24px rgba(0, 225, 255, 0.7);
+      }
+
+      .ws-action-btn.locked {
+        color: #fff6dc;
+        background: linear-gradient(90deg, #ff2a4b, #ff6b2b);
+        border-color: #ff9d7a;
+        box-shadow: 0 0 18px rgba(255, 42, 75, 0.42);
+      }
+
+      .ws-action-btn.locked:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        filter: grayscale(0.35);
+      }
+
+      .ws-action-btn.equipped {
+        color: #2dff9a;
+        background: rgba(45, 255, 154, 0.14);
+        border-color: #2dff9a;
+        box-shadow: 0 0 14px rgba(45, 255, 154, 0.25);
+        cursor: default;
+      }
+
+      .ws-status-hint {
+        font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+        font-size: 0.7rem;
+        letter-spacing: 0.08em;
+        color: #ff8e9e;
+        min-height: 1em;
+      }
+
+      @media (max-width: 720px) {
+        .ws-bottom-panel {
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        .ws-info {
+          order: 1;
+          width: 100%;
+        }
+        .ws-action-col {
+          order: 2;
+          align-items: center;
+          width: 100%;
+        }
+      }
+
+      /* Workshop hangar controls */
+      #workshop-screen { padding: clamp(14px, 2vw, 26px); }
+      #workshop-screen .ws-topbar { justify-content: flex-end; }
+      #workshop-screen .ws-tabs {
+        position: absolute; left: clamp(14px, 2vw, 26px); top: 44%; transform: translateY(-50%);
+        display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0;
+        border-radius: 0; background: none; backdrop-filter: none;
+      }
+      #workshop-screen .ws-tab {
+        position: relative; min-width: 116px; text-align: left; border-radius: 0;
+        padding: 12px 14px; letter-spacing: .1em; color: #9eb2cc;
+        background: rgba(8, 15, 30, .88); border: 1px solid #29475a; box-shadow: none;
+        clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+      }
+      #workshop-screen .ws-tab.active { color: #bff8ff; background: #102a39; border-color: #00b6ce; }
+      #workshop-screen .ws-tab.active::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #00e1ff; }
+      #workshop-screen .ws-topright { gap: 6px; }
+      #workshop-screen .ws-gifts-badge, #workshop-screen .ws-menu-btn { padding: 8px 11px; font-size: 11px; }
+      #workshop-screen .gear-btn { width: 34px; height: 34px; }
+      #workshop-screen .ws-center-hint { bottom: 110px; opacity: .45; text-shadow: none; }
+      #workshop-screen .ws-bottom-panel {
+        width: min(900px, 100%); padding: 10px 14px; gap: 20px; border-bottom: 1px solid #237b91;
+        background: rgba(7, 13, 27, .92); box-shadow: 0 0 16px #00e1ff18;
+      }
+      #workshop-screen .ws-info { display: contents; }
+      #workshop-screen .ws-title-row { flex: 1; flex-wrap: nowrap; justify-content: flex-start; gap: 8px; }
+      #workshop-screen .ws-item-name { font-size: clamp(12px, 1.4vw, 18px); letter-spacing: .07em; }
+      #workshop-screen .ws-arrow { width: 26px; height: 28px; font-size: 12px; border-width: 1px; }
+      #workshop-screen .ws-tier-badge { padding: 3px 5px; font-size: 10px; white-space: nowrap; }
+      #workshop-screen .ws-stats { width: 230px; gap: 12px; flex-shrink: 0; }
+      #workshop-screen .ws-stat-track { height: 6px; clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); }
+      #workshop-screen .ws-stat-fill { mask-image: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 11px); }
+      #workshop-screen .ws-action-btn { min-width: 105px; padding: 9px 12px; font-size: 11px; }
+      #workshop-screen .ws-action-col { gap: 2px; align-items: flex-end; }
+      #workshop-screen .ws-status-hint:empty { display: none; }
+      @media (max-width: 720px) {
+        #workshop-screen .ws-tabs { top: 36%; }
+        #workshop-screen .ws-tab { min-width: 88px; padding: 9px; font-size: 10px; }
+        #workshop-screen .ws-bottom-panel { display: flex; flex-wrap: wrap; gap: 8px; }
+        #workshop-screen .ws-title-row { flex: 1 1 100%; }
+        #workshop-screen .ws-stats { flex: 1; width: auto; }
+        #workshop-screen .ws-action-col { width: auto; align-items: flex-end; }
+        #workshop-screen .ws-center-hint { bottom: 155px; }
+      }
+      #workshop-screen {
+        background: radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(4, 6, 18, .32) 100%);
+      }
+      #workshop-screen .ws-topbar { justify-content: space-between; align-items: flex-start; }
+      .ws-heading {
+        color: #e4faff; font: 800 clamp(14px, 1.5vw, 21px) 'Orbitron', sans-serif;
+        letter-spacing: .1em; padding: 0 0 9px; border-bottom: 2px solid #00e1ff;
+        text-shadow: 0 0 12px #00e1ff55;
+      }
+      #workshop-screen .ws-tabs { gap: 8px; }
+      #workshop-screen .ws-tab { min-width: 156px; padding: 16px 18px; font-size: 16px; }
+      #workshop-screen .ws-gifts-badge, #workshop-screen .ws-menu-btn { font-size: 15px; padding: 10px 14px; }
+      #workshop-screen .ws-bottom-wrap {
+        position: absolute; left: 16px; right: 16px; bottom: 52px;
+        flex-direction: column; align-items: center; gap: 12px;
+      }
+      #workshop-screen .ws-bottom-panel { width: min(1100px, 100%); padding: 18px 26px; gap: 22px; }
+      #workshop-screen .ws-item-name { font-size: clamp(24px, 2vw, 28px); font-weight: 900; color: #fff; letter-spacing: .08em; }
+      #workshop-screen .ws-tier-badge { font-size: 12px; }
+      #workshop-screen .ws-stats { width: 265px; }
+      #workshop-screen .ws-stat-label { font-size: 13px; letter-spacing: .06em; gap: 8px; white-space: nowrap; }
+      #workshop-screen .ws-action-btn { font-size: 15px; padding: 13px 18px; min-width: 136px; }
+      #workshop-screen .ws-center-hint {
+        position: static; transform: none; opacity: .6; font-size: 11px; letter-spacing: .16em;
+      }
+      @media (max-width: 1050px) {
+        #workshop-screen .ws-bottom-panel { flex-wrap: wrap; gap: 12px; padding: 14px 16px; }
+        #workshop-screen .ws-title-row { flex: 1 1 100%; }
+        #workshop-screen .ws-stats { flex: 1; width: auto; }
+        #workshop-screen .ws-action-col { width: auto; align-items: flex-end; }
+        #workshop-screen .ws-tab { min-width: 105px; padding: 11px 10px; font-size: 13px; }
+      }
+      @media (max-width: 560px) {
+        #workshop-screen .ws-topbar { gap: 8px; }
+        #workshop-screen .ws-gifts-badge, #workshop-screen .ws-menu-btn { font-size: 11px; padding: 8px; }
+        #workshop-screen .ws-bottom-wrap { bottom: 16px; }
+        #workshop-screen .ws-item-name { font-size: 16px; }
+        #workshop-screen .ws-stat-label { font-size: 12px; }
+      }
     </style>
   </head>
   <body>
@@ -633,7 +1109,10 @@
             <div id="best-easy-readout" class="prev-score">BEST EASY // 00000</div>
             <div id="best-hard-readout" class="prev-score">BEST HARD // 00000</div>
           </div>
-          <button id="tutorial-btn" type="button">TUTORIAL</button>
+          <div class="left-sub-actions">
+            <button id="upgrades-btn" type="button">UPGRADES</button>
+            <button id="tutorial-btn" type="button">TUTORIAL</button>
+          </div>
         </div>
       </div>
 
@@ -664,6 +1143,65 @@
 
     </div>
 
+    <!-- Workshop / Upgrades Screen -->
+    <div id="workshop-screen" class="hidden" role="dialog" aria-modal="true" aria-label="Workshop Upgrades">
+      <div class="ws-topbar">
+        <div class="ws-heading">SLEIGHPUNK // WORKSHOP</div>
+        <div class="ws-tabs" role="tablist" aria-label="Upgrade categories">
+          <button class="ws-tab active" data-ws-tab="bazooka" role="tab" aria-selected="true">BAZOOKA</button>
+          <button class="ws-tab" data-ws-tab="cannon" role="tab" aria-selected="false">CANNON</button>
+          <button class="ws-tab" data-ws-tab="shield" role="tab" aria-selected="false">SHIELD</button>
+        </div>
+
+        <div class="ws-topright">
+          <div id="ws-gifts-badge" class="ws-gifts-badge" title="Total Gifts Available">&#127873; 0</div>
+          <button id="ws-menu-btn" class="ws-menu-btn" type="button">MAIN MENU</button>
+          <button id="ws-settings-btn" class="gear-btn" title="Settings" aria-label="Settings" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="ws-bottom-wrap">
+        <div class="ws-center-hint">DRAG TO ROTATE 360&deg;</div>
+        <div id="ws-bottom-panel" class="ws-bottom-panel">
+          <div class="ws-info">
+            <div class="ws-title-row">
+              <button id="ws-prev-btn" class="ws-arrow" type="button" aria-label="Previous tier">&#9664;</button>
+              <div id="ws-item-name" class="ws-item-name">CANDY BAZOOKA</div>
+              <span id="ws-tier-badge" class="ws-tier-badge">MK I</span>
+              <button id="ws-next-btn" class="ws-arrow" type="button" aria-label="Next tier">&#9654;</button>
+            </div>
+            <div class="ws-stats">
+              <div class="ws-stat">
+                <div class="ws-stat-label">
+                  <span id="ws-stat1-label">POWER</span>
+                  <span id="ws-stat1-val">55%</span>
+                </div>
+                <div class="ws-stat-track"><div id="ws-stat1-fill" class="ws-stat-fill"></div></div>
+              </div>
+              <div class="ws-stat">
+                <div class="ws-stat-label">
+                  <span id="ws-stat2-label">BLAST SIZE</span>
+                  <span id="ws-stat2-val">48%</span>
+                </div>
+                <div class="ws-stat-track"><div id="ws-stat2-fill" class="ws-stat-fill"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ws-action-col">
+            <button id="ws-action-btn" class="ws-action-btn" type="button">EQUIPPED &#10003;</button>
+            <div id="ws-status-hint" class="ws-status-hint"></div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
     <div id="pause-screen" class="menu-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="menu-card">
         <h2 id="pause-title">PAUSED</h2>
@@ -688,12 +1226,21 @@
           </div>
           <div class="audio-row">
             <label for="sfx-vol">SFX VOLUME</label>
-            <input id="sfx-vol" type="range" min="0" max="100" value="85" />
-            <span id="sfx-val">85%</span>
+            <input id="sfx-vol" type="range" min="0" max="100" value="90" />
+            <span id="sfx-val">90%</span>
+          </div>
+          <div class="audio-row">
+            <label for="music-vol">MUSIC VOLUME</label>
+            <input id="music-vol" type="range" min="0" max="100" value="40" />
+            <span id="music-val">40%</span>
           </div>
           <div class="audio-row">
             <label for="music-toggle">MUSIC</label>
             <button id="music-toggle" class="toggle-pill active">ON</button>
+          </div>
+          <div class="audio-row">
+            <label for="mute-toggle">MUTE ALL</label>
+            <button id="mute-toggle" class="toggle-pill" type="button" aria-pressed="false">OFF</button>
           </div>
         </div>
         <div class="audio-row">GRAPHICS</div>
@@ -702,9 +1249,22 @@
           <button data-quality="medium">MEDIUM</button>
           <button data-quality="high">HIGH</button>
         </div>
+        <div class="settings-reset"><button id="reset-progress-btn" type="button">RESET PROGRESS</button></div>
         <button id="settings-close-btn">BACK</button>
       </div>
     </div>
+
+    <div id="reset-confirm" class="menu-dialog hidden" role="alertdialog" aria-modal="true" aria-labelledby="reset-title" aria-describedby="reset-description">
+      <div class="menu-card">
+        <h2 id="reset-title">RESET PROGRESS?</h2>
+        <p id="reset-description">Are you sure you want to reset? This will clear all unlocked upgrades, total gifts, and reset your sleigh back to Mk I.</p>
+        <div class="reset-actions">
+          <button id="reset-cancel" type="button">CANCEL</button>
+          <button id="reset-yes" type="button">YES, RESET</button>
+        </div>
+      </div>
+    </div>
+    <div id="reset-toast" class="hidden" role="status" aria-live="polite">PROGRESS RESET</div>
 
     <div id="guided-tutorial" class="hidden" aria-label="Guided tutorial">
       <div class="guide-top">

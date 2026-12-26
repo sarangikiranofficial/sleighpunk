@@ -273,6 +273,580 @@ function createPeppermintSpiralTexture() {
   return tex;
 }
 
+function createMk2CandyStripeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f5f6f8';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const stripes = [
+    { offset: 0, width: 32, color: '#147a3c' },
+    { offset: 48, width: 20, color: '#d41b2c' },
+    { offset: 96, width: 34, color: '#147a3c' },
+    { offset: 146, width: 22, color: '#d41b2c' },
+    { offset: 196, width: 30, color: '#147a3c' },
+    { offset: 240, width: 18, color: '#d41b2c' },
+  ];
+  for (const s of stripes) {
+    ctx.fillStyle = s.color;
+    for (const shift of [-256, 0, 256]) {
+      const i = s.offset + shift;
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + s.width, 0);
+      ctx.lineTo(i + s.width + 256, 256);
+      ctx.lineTo(i + 256, 256);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createMk2PeppermintSpiralTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f8f9fa';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const cx = 128;
+  const cy = 128;
+  const arms = 8;
+  ctx.lineWidth = 18;
+  ctx.lineCap = 'round';
+
+  for (let a = 0; a < arms; a++) {
+    ctx.strokeStyle = a % 2 === 0 ? '#d81b2e' : '#147a3c';
+    ctx.beginPath();
+    const baseAngle = (a / arms) * Math.PI * 2;
+    for (let r = 6; r <= 126; r += 3) {
+      const theta = baseAngle + r * 0.025;
+      const x = cx + Math.cos(theta) * r;
+      const y = cy + Math.sin(theta) * r;
+      if (r === 6) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createPressureGaugeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#e7edf2';
+  ctx.beginPath();
+  ctx.arc(64, 64, 58, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#1b2230';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  // Blue/cyan normal arc and red danger arc
+  ctx.strokeStyle = '#00a8cc';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(64, 64, 42, Math.PI * 0.8, Math.PI * 1.75);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#d92638';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(64, 64, 42, Math.PI * 1.75, Math.PI * 2.2);
+  ctx.stroke();
+
+  // Tick marks
+  ctx.strokeStyle = '#263042';
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 8; i++) {
+    const a = Math.PI * 0.8 + (i / 8) * Math.PI * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * 32, 64 + Math.sin(a) * 32);
+    ctx.lineTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46);
+    ctx.stroke();
+  }
+
+  // Needle
+  ctx.strokeStyle = '#1a1f2c';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(64, 64);
+  ctx.lineTo(94, 40);
+  ctx.stroke();
+
+  ctx.fillStyle = '#d92638';
+  ctx.beginPath();
+  ctx.arc(64, 64, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBazookaMk2(brassMat, steelMat) {
+  const g = new THREE.Group();
+  const stripeTex = createMk2CandyStripeTexture();
+  const spiralTex = createMk2PeppermintSpiralTexture();
+
+  const darkSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x202634,
+    roughness: 0.38,
+    metalness: 0.86,
+  });
+  const candyBarrelMat = new THREE.MeshPhysicalMaterial({
+    map: stripeTex,
+    roughness: 0.22,
+    metalness: 0.06,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.1,
+  });
+  const discAmmoMat = new THREE.MeshStandardMaterial({
+    map: spiralTex,
+    roughness: 0.24,
+    metalness: 0.05,
+  });
+  const cableCyanMat = new THREE.MeshStandardMaterial({
+    color: 0x00e1ff,
+    emissive: 0x00e1ff,
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+  });
+  const cableScarletMat = new THREE.MeshStandardMaterial({
+    color: 0xff2a4b,
+    emissive: 0xff2a4b,
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+  });
+  const rivetMat = new THREE.MeshStandardMaterial({
+    color: 0xc99c3e,
+    metalness: 0.9,
+    roughness: 0.26,
+  });
+
+  // Shorter, noticeably thicker candy-striped main barrel (clearcoat green/red/white)
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 1.06, 26), candyBarrelMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0, -0.34);
+  g.add(barrel);
+
+  // Heavy flared dark-steel muzzle rim + recessed glowing scarlet inner ring
+  const muzzleOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.25, 0.22, 24), darkSteelMat);
+  muzzleOuter.rotation.x = Math.PI / 2;
+  muzzleOuter.position.set(0, 0, -0.96);
+  g.add(muzzleOuter);
+
+  const muzzleLip = new THREE.Mesh(new THREE.TorusGeometry(0.275, 0.036, 10, 24), darkSteelMat);
+  muzzleLip.position.set(0, 0, -1.07);
+  g.add(muzzleLip);
+
+  const muzzleGlow = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.024, 8, 22), cableScarletMat);
+  muzzleGlow.position.set(0, 0, -1.04);
+  g.add(muzzleGlow);
+
+  // Top front circular ring sight
+  const sightPost = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.07), darkSteelMat);
+  sightPost.position.set(0, 0.28, -0.84);
+  g.add(sightPost);
+  const sightRing = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.016, 8, 18), darkSteelMat);
+  sightRing.position.set(0, 0.36, -0.84);
+  g.add(sightRing);
+
+  // Heavy dark-steel clamping collars with brass rivets
+  for (const cz of [-0.82, -0.44, -0.06, 0.26]) {
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.262, 0.262, 0.095, 22), darkSteelMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0, cz);
+    g.add(collar);
+
+    const lugTop = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.12), darkSteelMat);
+    lugTop.position.set(0, 0.255, cz);
+    g.add(lugTop);
+
+    for (let r = 0; r < 6; r++) {
+      const a = (r / 6) * Math.PI * 2 + 0.3;
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), rivetMat);
+      rivet.position.set(Math.cos(a) * 0.268, Math.sin(a) * 0.268, cz);
+      g.add(rivet);
+    }
+  }
+
+  // Side ribbed cooling coil rod (both flanks)
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.56, 12), darkSteelMat);
+    rail.rotation.x = Math.PI / 2;
+    rail.position.set(side * 0.275, 0.0, -0.2);
+    g.add(rail);
+    for (let i = 0; i < 7; i++) {
+      const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.022, 12), brassMat);
+      fin.rotation.x = Math.PI / 2;
+      fin.position.set(side * 0.275, 0.0, -0.38 + i * 0.055);
+      g.add(fin);
+    }
+  }
+
+  // Rear receiver housing + stock brace
+  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.62), darkSteelMat);
+  receiver.position.set(0, 0.02, 0.38);
+  g.add(receiver);
+
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.36), darkSteelMat);
+  stock.position.set(0, -0.02, 0.8);
+  g.add(stock);
+
+  const stockButt = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.08), darkSteelMat);
+  stockButt.position.set(0, -0.04, 0.99);
+  g.add(stockButt);
+
+  // Under-barrel grip & forward brace handle
+  const railBottom = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.42), darkSteelMat);
+  railBottom.position.set(0, -0.29, -0.52);
+  g.add(railBottom);
+
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.14), darkSteelMat);
+  grip.position.set(0, -0.31, 0.22);
+  grip.rotation.x = 0.24;
+  g.add(grip);
+
+  // Compact side capacitor / MK II pressure gauge box with tiny status LEDs
+  const capBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.28), darkSteelMat);
+  capBox.position.set(0.24, 0.04, 0.34);
+  g.add(capBox);
+
+  const ledColors = [0x00e1ff, 0x2dff9a, 0xffaa22, 0xff2a4b];
+  ledColors.forEach((col, idx) => {
+    const led = new THREE.Mesh(
+      new THREE.SphereGeometry(0.017, 6, 6),
+      new THREE.MeshBasicMaterial({ color: col })
+    );
+    led.position.set(0.315, 0.0 + (idx % 2) * 0.055, 0.28 + Math.floor(idx / 2) * 0.06);
+    g.add(led);
+  });
+
+  // Curved overhead rear feed rack cage widened cleanly to prevent any clipping/z-fighting
+  const rackCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.2, 0.72),
+    new THREE.Vector3(0, 0.5, 0.78),
+    new THREE.Vector3(0, 0.78, 0.58),
+    new THREE.Vector3(0, 0.84, 0.22),
+  ]);
+  for (const side of [-1, 1]) {
+    const railPts = rackCurve.getPoints(14).map((p) => new THREE.Vector3(side * 0.165, p.y, p.z));
+    const railCurve = new THREE.CatmullRomCurve3(railPts);
+    const cageRail = new THREE.Mesh(new THREE.TubeGeometry(railCurve, 20, 0.022, 6, false), darkSteelMat);
+    g.add(cageRail);
+  }
+  // Feed rack end chute lip widened to match outer rails
+  const chuteLip = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.24, 0.14), darkSteelMat);
+  chuteLip.position.set(0, 0.82, 0.16);
+  g.add(chuteLip);
+
+  // Chunky, solid red-green-white swirled peppermint discs (double thickness, zero overlap)
+  const peppermintCount = 5;
+  for (let i = 0; i < peppermintCount; i++) {
+    const t = 0.12 + (i / (peppermintCount - 1)) * 0.74;
+    const pt = rackCurve.getPoint(t);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.15, 24), discAmmoMat);
+    disc.rotation.z = Math.PI / 2;
+    disc.position.set(0, pt.y, pt.z);
+    g.add(disc);
+  }
+
+  // Thin glowing cyan (#00e1ff) & scarlet (#ff2a4b) neon energy wires hugging receiver and barrel
+  const wireDefs = [
+    {
+      mat: cableCyanMat,
+      r: 0.016,
+      pts: [
+        new THREE.Vector3(0.22, 0.12, 0.48),
+        new THREE.Vector3(0.27, 0.22, 0.24),
+        new THREE.Vector3(0.24, 0.26, -0.06),
+        new THREE.Vector3(0.22, 0.24, -0.44),
+      ],
+    },
+    {
+      mat: cableScarletMat,
+      r: 0.015,
+      pts: [
+        new THREE.Vector3(0.26, -0.06, 0.44),
+        new THREE.Vector3(0.28, -0.18, 0.14),
+        new THREE.Vector3(0.24, -0.22, -0.18),
+        new THREE.Vector3(0.2, -0.18, -0.44),
+      ],
+    },
+    {
+      mat: cableCyanMat,
+      r: 0.014,
+      pts: [
+        new THREE.Vector3(-0.22, 0.08, 0.66),
+        new THREE.Vector3(-0.27, 0.2, 0.36),
+        new THREE.Vector3(-0.24, 0.24, 0.02),
+        new THREE.Vector3(-0.22, 0.22, -0.42),
+      ],
+    },
+    {
+      mat: cableScarletMat,
+      r: 0.014,
+      pts: [
+        new THREE.Vector3(-0.22, -0.04, 0.68),
+        new THREE.Vector3(-0.26, -0.16, 0.3),
+        new THREE.Vector3(-0.22, -0.18, -0.06),
+      ],
+    },
+  ];
+  for (const w of wireDefs) {
+    const wc = new THREE.CatmullRomCurve3(w.pts);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(wc, 22, w.r, 6, false), w.mat));
+  }
+
+  return g;
+}
+
+function createCryoCannonMk2(brassMat, steelMat, cyanNeonMat) {
+  const g = new THREE.Group();
+  const gaugeTex = createPressureGaugeTexture();
+
+  const darkSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x1d2330,
+    roughness: 0.36,
+    metalness: 0.88,
+  });
+  const glassChamberMat = new THREE.MeshPhysicalMaterial({
+    color: 0x72dcff,
+    transparent: true,
+    opacity: 0.34,
+    roughness: 0.1,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    depthWrite: false,
+  });
+  const cryoOrbMat = new THREE.MeshStandardMaterial({
+    color: 0x7deeff,
+    emissive: 0x22c8ff,
+    emissiveIntensity: 0.9,
+    roughness: 0.12,
+    metalness: 0.25,
+  });
+  const cryoOrbAltMat = new THREE.MeshStandardMaterial({
+    color: 0xb6ecff,
+    emissive: 0x3b9eff,
+    emissiveIntensity: 0.72,
+    roughness: 0.15,
+    metalness: 0.35,
+  });
+  const hoseCyanMat = new THREE.MeshStandardMaterial({
+    color: 0x33e6ff,
+    emissive: 0x00c8ff,
+    emissiveIntensity: 1.25,
+    roughness: 0.18,
+  });
+  const gaugeFaceMat = new THREE.MeshBasicMaterial({ map: gaugeTex });
+
+  // Heavy rounded dark-steel rear housing
+  const rearDome = new THREE.Mesh(new THREE.SphereGeometry(0.29, 20, 14), darkSteelMat);
+  rearDome.scale.set(1.0, 1.0, 0.72);
+  rearDome.position.set(0, 0, 0.56);
+  g.add(rearDome);
+
+  const rearCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.295, 0.295, 0.14, 22), darkSteelMat);
+  rearCollar.rotation.x = Math.PI / 2;
+  rearCollar.position.set(0, 0, 0.44);
+  g.add(rearCollar);
+
+  // Side pressure gauge on rear housing (outer left side)
+  const gaugeBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.04, 16), brassMat);
+  gaugeBezel.rotation.z = Math.PI / 2;
+  gaugeBezel.position.set(-0.28, 0.06, 0.48);
+  g.add(gaugeBezel);
+
+  const gaugeFace = new THREE.Mesh(new THREE.CircleGeometry(0.068, 16), gaugeFaceMat);
+  gaugeFace.rotation.y = -Math.PI / 2;
+  gaugeFace.position.set(-0.302, 0.06, 0.48);
+  g.add(gaugeFace);
+
+  // Small cyan readout panel below gauge
+  const readoutPanel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.16), darkSteelMat);
+  readoutPanel.position.set(-0.285, -0.07, 0.46);
+  g.add(readoutPanel);
+  const readoutGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.032), cyanNeonMat);
+  readoutGlow.rotation.y = -Math.PI / 2;
+  readoutGlow.position.set(-0.312, -0.06, 0.46);
+  g.add(readoutGlow);
+
+  // Transparent pressurized glass chamber filled with glowing icy-blue cryo-ornaments
+  const chamberLen = 0.66;
+  const chamberZ = 0.06;
+  const orbPositions = [
+    [-0.1, 0.08, -0.14],
+    [0.09, 0.09, -0.1],
+    [-0.08, -0.1, -0.08],
+    [0.1, -0.09, -0.12],
+    [0.0, 0.01, 0.04],
+    [-0.12, 0.04, 0.16],
+    [0.11, 0.05, 0.18],
+    [-0.06, -0.1, 0.2],
+    [0.08, -0.08, 0.22],
+  ];
+  orbPositions.forEach(([ox, oy, oz], idx) => {
+    const r = 0.085 + (idx % 3) * 0.012;
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(r, 12, 10),
+      idx % 2 === 0 ? cryoOrbMat : cryoOrbAltMat
+    );
+    orb.position.set(ox, oy, chamberZ + oz);
+    g.add(orb);
+
+    // Small metallic ornament cap
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.032, 8), brassMat);
+    cap.position.set(ox, oy + r + 0.008, chamberZ + oz);
+    g.add(cap);
+  });
+
+  const chamberGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.255, chamberLen, 24), glassChamberMat);
+  chamberGlass.rotation.x = Math.PI / 2;
+  chamberGlass.position.set(0, 0, chamberZ);
+  g.add(chamberGlass);
+
+  // Dark-steel structural frame rails clamping the glass chamber
+  for (const ang of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, chamberLen + 0.18), darkSteelMat);
+    rail.position.set(Math.cos(ang) * 0.285, Math.sin(ang) * 0.285, chamberZ);
+    g.add(rail);
+  }
+
+  // Front brass/gunmetal collar ring & radial frosted cooling fins
+  const frontCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.11, 22), brassMat);
+  frontCollar.rotation.x = Math.PI / 2;
+  frontCollar.position.set(0, 0, -0.32);
+  g.add(frontCollar);
+
+  const finCore = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.2, 18), darkSteelMat);
+  finCore.rotation.x = Math.PI / 2;
+  finCore.position.set(0, 0, -0.46);
+  g.add(finCore);
+
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.12, 0.16), steelMat);
+    fin.position.set(Math.cos(a) * 0.21, Math.sin(a) * 0.21, -0.46);
+    fin.rotation.z = a + Math.PI / 2;
+    g.add(fin);
+  }
+
+  // Stepped front barrel + glowing LED nozzle ring
+  const muzzleBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.205, 0.34, 20), darkSteelMat);
+  muzzleBarrel.rotation.x = Math.PI / 2;
+  muzzleBarrel.position.set(0, 0, -0.71);
+  g.add(muzzleBarrel);
+
+  const muzzleFace = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.215, 0.14, 22), darkSteelMat);
+  muzzleFace.rotation.x = Math.PI / 2;
+  muzzleFace.position.set(0, 0, -0.89);
+  g.add(muzzleFace);
+
+  const innerNozzleGlow = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.024, 8, 22), cyanNeonMat);
+  innerNozzleGlow.position.set(0, 0, -0.96);
+  g.add(innerNozzleGlow);
+
+  // Studded LED emitter ring around nozzle face
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), cyanNeonMat);
+    led.position.set(Math.cos(a) * 0.195, Math.sin(a) * 0.195, -0.96);
+    g.add(led);
+  }
+
+  // Thin curved cyan neon coolant hoses wrapping from rear housing along barrel
+  const hoseDefs = [
+    [
+      new THREE.Vector3(-0.14, 0.24, 0.5),
+      new THREE.Vector3(-0.18, 0.34, 0.24),
+      new THREE.Vector3(-0.14, 0.32, -0.06),
+      new THREE.Vector3(-0.12, 0.31, -0.32),
+      new THREE.Vector3(-0.1, 0.22, -0.44),
+    ],
+    [
+      new THREE.Vector3(0.14, 0.24, 0.5),
+      new THREE.Vector3(0.18, 0.34, 0.24),
+      new THREE.Vector3(0.14, 0.32, -0.06),
+      new THREE.Vector3(0.12, 0.31, -0.32),
+      new THREE.Vector3(0.1, 0.22, -0.44),
+    ],
+    [
+      new THREE.Vector3(0, -0.24, 0.48),
+      new THREE.Vector3(-0.16, -0.33, 0.22),
+      new THREE.Vector3(-0.16, -0.32, -0.14),
+      new THREE.Vector3(-0.08, -0.26, -0.38),
+    ],
+  ];
+  for (const pts of hoseDefs) {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 22, 0.02, 8, false), hoseCyanMat));
+  }
+
+  // Exterior detailing for the Mk II display model.
+  const frostMetal = new THREE.MeshStandardMaterial({
+    color: 0x8dbaca, metalness: 0.72, roughness: 0.3,
+  });
+  const addPart = (geometry, material, x, y, z) => {
+    const part = new THREE.Mesh(geometry, material);
+    part.position.set(x, y, z);
+    g.add(part);
+    return part;
+  };
+  // Raised cage braces and bolt heads on the chamber collars.
+  for (const z of [-0.34, 0.42]) {
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      addPart(new THREE.SphereGeometry(0.032, 8, 6), brassMat,
+        Math.cos(a) * 0.29, Math.sin(a) * 0.29, z);
+    }
+  }
+  for (const side of [-1, 1]) {
+    addPart(new THREE.BoxGeometry(0.065, 0.07, 0.69), darkSteelMat, side * 0.29, -0.08, 0.06);
+    for (let i = 0; i < 8; i++) {
+      addPart(new THREE.BoxGeometry(0.12, 0.12, 0.025), frostMetal,
+        side * 0.32, -0.08, -0.23 + i * 0.08);
+    }
+  }
+  // Layered nozzle trim and six small icy accent fins.
+  addPart(new THREE.TorusGeometry(0.22, 0.032, 8, 24), darkSteelMat, 0, 0, -0.98);
+  addPart(new THREE.TorusGeometry(0.15, 0.018, 8, 24), cyanNeonMat, 0, 0, -1.01);
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    const fin = addPart(new THREE.ConeGeometry(0.042, 0.16, 5), frostMetal,
+      Math.cos(a) * 0.22, Math.sin(a) * 0.22, -1.01);
+    fin.rotation.x = -Math.PI / 2;
+  }
+  addPart(new THREE.BoxGeometry(0.36, 0.18, 0.24), darkSteelMat, 0, -0.2, 0.48);
+  for (let i = 0; i < 4; i++) {
+    addPart(new THREE.BoxGeometry(0.035, 0.018, 0.05), hoseCyanMat,
+      -0.09 + i * 0.06, -0.295, 0.48);
+  }
+
+  return g;
+}
+
 function createHoloWindshieldTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -876,6 +1450,17 @@ function createSanta(stripeTex, spiralTex, cyanNeonMat, brassMat, steelMat) {
 
   const muzzlePoint = new THREE.Object3D();
   muzzlePoint.position.set(0, 0, -1.24);
+
+  // Move all Mk I bazooka meshes into bazookaMk1Group so Mk I / Mk II swap cleanly
+  const bazookaMk1Group = new THREE.Group();
+  while (bazookaGroup.children.length > 0) {
+    bazookaMk1Group.add(bazookaGroup.children[0]);
+  }
+  const bazookaMk2Group = createBazookaMk2(brassMat, steelMat);
+  bazookaMk2Group.visible = false;
+
+  bazookaGroup.add(bazookaMk1Group);
+  bazookaGroup.add(bazookaMk2Group);
   bazookaGroup.add(muzzlePoint);
 
   return {
@@ -888,6 +1473,8 @@ function createSanta(stripeTex, spiralTex, cyanNeonMat, brassMat, steelMat) {
     rightElbow,
     legPivots,
     bazookaGroup,
+    bazookaMk1Group,
+    bazookaMk2Group,
     muzzlePoint,
   };
 }
@@ -1719,7 +2306,46 @@ export function createSleigh() {
 
   const ornamentCannonMuzzle = new THREE.Object3D();
   ornamentCannonMuzzle.position.set(0, 0, -0.98);
+
+  // Move all Mk I cryo cannon meshes into cryoMk1Group so Mk I / Mk II swap cleanly
+  const cryoMk1Group = new THREE.Group();
+  while (cryoCannon.children.length > 0) {
+    cryoMk1Group.add(cryoCannon.children[0]);
+  }
+  const cryoMk2Group = createCryoCannonMk2(brassMat, steelMat, cyanNeonMat);
+  cryoMk2Group.visible = false;
+
+  cryoCannon.add(cryoMk1Group);
+  cryoCannon.add(cryoMk2Group);
   cryoCannon.add(ornamentCannonMuzzle);
+
+  // Shield Mk II: a thin floating energy halo, with no surface over the rig.
+  const shieldGroup = new THREE.Group();
+  shieldGroup.position.set(0, 0.62, -0.05);
+  sleighBody.add(shieldGroup);
+  const shieldHalo = new THREE.Group();
+  // Center the horizontal perimeter on the entire rig, including the team.
+  shieldHalo.position.set(0, -0.29, -1.35);
+  shieldGroup.add(shieldHalo);
+  const haloPlane = new THREE.Group();
+  haloPlane.rotation.x = Math.PI / 2;
+  shieldHalo.add(haloPlane);
+  const haloShape = new THREE.Group();
+  haloShape.scale.set(2.15, 4.85, 1);
+  haloPlane.add(haloShape);
+  const shieldRingMat = new THREE.MeshStandardMaterial({
+    color: 0x9aefff, emissive: 0x00cfff, emissiveIntensity: 1.35,
+    transparent: true, opacity: 0.8, depthWrite: false,
+  });
+  const shieldRingA = new THREE.Mesh(new THREE.TorusGeometry(1, 0.006, 8, 128), shieldRingMat);
+  haloShape.add(shieldRingA);
+  const shieldGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x00dfff, transparent: true, opacity: 0.09,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const shieldGlow = new THREE.Mesh(new THREE.TorusGeometry(1, 0.018, 8, 128), shieldGlowMat);
+  haloShape.add(shieldGlow);
+  shieldGroup.visible = false;
 
   // 6. Human-Proportioned Santa + J-Hook Candy Cane Bazooka
   const stripeTex = createPeppermintStripeTexture();
@@ -1791,6 +2417,32 @@ export function createSleigh() {
   let currentBank = 0;
   let currentPitch = 0;
   let showcaseMode = true;
+  let bazookaLevel = 1;
+  let cryoLevel = 1;
+  let shieldLevel = 1;
+  let shieldFlash = 0;
+
+  function setBazookaLevel(level) {
+    bazookaLevel = level >= 2 ? 2 : 1;
+    santaObj.bazookaMk1Group.visible = bazookaLevel === 1;
+    santaObj.bazookaMk2Group.visible = bazookaLevel === 2;
+  }
+
+  function setCryoLevel(level) {
+    cryoLevel = level >= 2 ? 2 : 1;
+    cryoMk1Group.visible = cryoLevel === 1;
+    cryoMk2Group.visible = cryoLevel === 2;
+  }
+
+  function setShieldLevel(level) {
+    shieldLevel = level >= 2 ? 2 : 1;
+    shieldGroup.visible = shieldLevel === 2 || shieldFlash > 0.01;
+  }
+
+  function triggerShieldFlash() {
+    shieldFlash = 1.0;
+    shieldGroup.visible = true;
+  }
 
   function alignShowcaseGrip() {
     const grip = santaShowcaseModel?.userData.gripPoint;
@@ -1885,6 +2537,19 @@ export function createSleigh() {
       led.mesh.visible = on;
     }
 
+    // Level 1 flashes on impact; Level 2 keeps a softly breathing halo.
+    shieldFlash = Math.max(0, shieldFlash - dt * 2.4);
+    if (shieldLevel === 2 || shieldFlash > 0.01) {
+      shieldGroup.visible = true;
+      const pulse = 0.88 + Math.sin(animTime * 2.4) * 0.12;
+      shieldRingMat.opacity = (shieldLevel === 2 ? 0.76 * pulse : 0) + shieldFlash * 0.22;
+      shieldRingMat.emissiveIntensity = 1.35 * pulse + shieldFlash * 2.8;
+      shieldGlowMat.opacity = (shieldLevel === 2 ? 0.09 * pulse : 0) + shieldFlash * 0.2;
+      shieldHalo.scale.setScalar(1 + shieldFlash * 0.065);
+    } else {
+      shieldGroup.visible = false;
+    }
+
     bazookaRecoil = THREE.MathUtils.lerp(bazookaRecoil, 0, 1 - Math.exp(-16 * dt));
     if (!showcaseMode) {
       santaObj.bazookaGroup.position.z = -0.25 + bazookaRecoil;
@@ -1909,12 +2574,50 @@ export function createSleigh() {
     });
   }
 
+  function buildStandaloneWeaponClone(sourceGroup) {
+    const wrapper = new THREE.Group();
+    const clone = sourceGroup.clone(true);
+    clone.position.set(0, 0, 0);
+    clone.rotation.set(0, 0, 0);
+    clone.scale.set(1, 1, 1);
+    clone.traverse((child) => {
+      child.visible = true;
+    });
+    clone.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(clone);
+    if (!box.isEmpty()) {
+      const center = box.getCenter(new THREE.Vector3());
+      clone.position.sub(center);
+    }
+    wrapper.add(clone);
+    return wrapper;
+  }
+
+  function getWeaponClone(id) {
+    if (id === 'bazookaMk1') return buildStandaloneWeaponClone(santaObj.bazookaMk1Group);
+    if (id === 'bazookaMk2') return buildStandaloneWeaponClone(santaObj.bazookaMk2Group);
+    if (id === 'cryoMk1') return buildStandaloneWeaponClone(cryoMk1Group);
+    if (id === 'cryoMk2') return buildStandaloneWeaponClone(cryoMk2Group);
+    return null;
+  }
+
   return {
     root,
     rig,
     update,
     setShowcaseMode,
+    setBazookaLevel,
+    setCryoLevel,
+    setShieldLevel,
+    triggerShieldFlash,
     triggerBazookaRecoil,
+    weaponModels: {
+      bazookaMk1: () => getWeaponClone('bazookaMk1'),
+      bazookaMk2: () => getWeaponClone('bazookaMk2'),
+      cryoMk1: () => getWeaponClone('cryoMk1'),
+      cryoMk2: () => getWeaponClone('cryoMk2'),
+    },
+    getWeaponClone,
     getBazookaMuzzleWorldPos(out = new THREE.Vector3()) {
       root.updateMatrixWorld(true);
       return santaObj.muzzlePoint.getWorldPosition(out);
