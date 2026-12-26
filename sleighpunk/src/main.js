@@ -12,6 +12,7 @@ import { createEnemies } from './enemies.js';
 import { createWeapons } from './weapons.js';
 
 const BEST_EASY_KEY = 'sleighpunk_best_easy';
+const FLIGHT_ALTITUDE_OFFSET = 4;
 const BEST_HARD_KEY = 'sleighpunk_best_hard';
 const GIFTS_BANK_KEY = 'sleighpunk_total_gifts';
 const UPGRADES_KEY = 'sleighpunk_upgrades';
@@ -465,7 +466,7 @@ const state = {
   elapsed: 0,
   invulnTimer: 0,
   shake: 0,
-  sleighPos: new THREE.Vector3(0, 1.5, 0),
+  sleighPos: new THREE.Vector3(0, 1.5 + FLIGHT_ALTITUDE_OFFSET, 0),
   sleighVel: new THREE.Vector2(0, 0),
 };
 
@@ -1074,7 +1075,7 @@ function makeGuidePad() {
   outer.position.y = 0.02;
   pulseRing.position.y = 0.03;
   root.add(group);
-  root.position.set(THREE.MathUtils.clamp(state.sleighPos.x, -8, 8), -3.8, -55);
+  root.position.set(THREE.MathUtils.clamp(state.sleighPos.x, -8, 8), -3.8 + FLIGHT_ALTITUDE_OFFSET, -55);
   scene.add(root);
   guide.objects.push(root);
   guide.stageRoot = root;
@@ -1568,7 +1569,7 @@ function startGame() {
   state.elapsed = 0;
   state.invulnTimer = 0;
   state.shake = 0;
-  state.sleighPos.set(0, 1.5, 0);
+  state.sleighPos.set(0, 1.5 + FLIGHT_ALTITUDE_OFFSET, 0);
   state.sleighVel.set(0, 0);
 
   // Transition sleigh from turntable to gameplay world
@@ -1672,7 +1673,8 @@ function animate() {
     state.sleighVel.y = THREE.MathUtils.lerp(state.sleighVel.y, targetVy, 1 - Math.exp(-10 * dt));
 
     state.sleighPos.x = THREE.MathUtils.clamp(state.sleighPos.x + state.sleighVel.x * dt, -11.5, 11.5);
-    state.sleighPos.y = THREE.MathUtils.clamp(state.sleighPos.y + state.sleighVel.y * dt, -5.0, 9.5);
+    state.sleighPos.y = THREE.MathUtils.clamp(state.sleighPos.y + state.sleighVel.y * dt,
+      -5.0 + FLIGHT_ALTITUDE_OFFSET, 9.5 + FLIGHT_ALTITUDE_OFFSET);
 
     sleigh.root.position.copy(state.sleighPos);
     sleigh.update(dt, state.sleighVel.x / 16, state.sleighVel.y / 11, forwardSpeed / 32);

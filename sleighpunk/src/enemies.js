@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const FLIGHT_ALTITUDE_OFFSET = 4;
+
 export function createEnemies(scene, callbacks = {}) {
   const drones = [];
   const hazards = []; // low-altitude rooftop laser barriers & electric wires
@@ -221,12 +223,12 @@ export function createEnemies(scene, callbacks = {}) {
     g.add(iceShell);
 
     const band = Math.random();
-    const baseY =
-      band < 0.35
+    const baseY = FLIGHT_ALTITUDE_OFFSET + (
+      band < 0.52
         ? -3.8 + Math.random() * 2.5
-        : band < 0.75
+        : band < 0.80
         ? 0.5 + Math.random() * 3.5
-        : 5.0 + Math.random() * 3.5;
+        : 5.0 + Math.random() * 3.5);
     const baseX = (Math.random() - 0.5) * 20;
     g.position.set(baseX, baseY, -165 - Math.random() * 30);
 
@@ -252,7 +254,7 @@ export function createEnemies(scene, callbacks = {}) {
     const isLaser = Math.random() < 0.58;
     const g = new THREE.Group();
     const x = (Math.random() - 0.5) * 14;
-    const y = -5.2 + Math.random() * 2.4;
+    const y = -5.2 + Math.random() * 2.4 + FLIGHT_ALTITUDE_OFFSET;
     g.position.set(x, y, -168);
 
     if (isLaser) {

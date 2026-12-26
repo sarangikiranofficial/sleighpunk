@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
+const FLIGHT_ALTITUDE_OFFSET = 4;
+
 const SIGN_DATA = [
   { text: 'NOEL', color: '#00e1ff', shape: 'tall' },
   { text: 'XMAS 2099', color: '#ff2a4b', shape: 'megaTall' },
@@ -500,7 +502,7 @@ export function createWorld(scene) {
   const snowJitter = () => 0.8 + Math.random() * 0.4;
 
   // Batch each cluster into one draw call, sharing the sphere and material everywhere.
-  function addSnowBlobs(parent, blobs) {
+  function addSnowBlobs(parent, blobs, tracking = null) {
     const mesh = new THREE.InstancedMesh(snowBlobGeo, snowBlobMat, blobs.length);
     let topY = -Infinity;
     blobs.forEach(([x, y, z, sx, sy, sz, tilt = 0, yaw = 0], i) => {
@@ -513,6 +515,11 @@ export function createWorld(scene) {
     });
     mesh.instanceMatrix.needsUpdate = true;
     parent.add(mesh);
+    if (tracking) {
+      tracking.mesh = mesh;
+      tracking.blobs = blobs;
+      tracking.matrices = mesh.instanceMatrix.array.slice();
+    }
     return topY;
   }
 
@@ -540,7 +547,7 @@ export function createWorld(scene) {
     return addSnowBlobs(parent, blobs);
   }
 
-  function addDriftSnowCap(parent, cx, baseY, cz, width, depth, height = 0.55, round = false) {
+  function addDriftSnowCap(parent, cx, baseY, cz, width, depth, height = 0.55, round = false, trackSnow = false) {
     const blobs = [];
     const coverage = Math.random();
     const thin = coverage < 0.18;
@@ -583,7 +590,9 @@ export function createWorld(scene) {
           rz * fit * (0.36 + Math.random() * 0.25), 0, yaw + Math.random() * 0.8]);
       }
     }
-    return { topY: addSnowBlobs(parent, blobs), centerY: baseY };
+    const tracking = trackSnow ? {} : null;
+    const topY = addSnowBlobs(parent, blobs, tracking);
+    return { topY, centerY: baseY, tracking };
   }
 
   function addFlushSnowSheet(parent, cx, baseY, cz, width, depth, thickness = 0.22) {
@@ -1213,7 +1222,8 @@ export function createWorld(scene) {
   }
 
   function randomizePads(chunk, previousPattern = null, opening = false) {
-    const { x, width, depth, y } = chunk.padRoof;
+    const { x, width, depth, topY, snow } = chunk.padRoof;
+    const y = topY + 0.12;
     const maxX = width * 0.5 - 3.1;
     const maxZ = depth * 0.5 - 3.1;
     // Keep the pad footprint clear of the roof's vent, hatch and possible tree.
@@ -1252,6 +1262,16 @@ export function createWorld(scene) {
       pad.pulseRing.visible = true;
       pad.baseDisc.visible = true;
     });
+    // Keep the landing surface clear when a pad moves over a snow drift.
+    const matrices = snow.mesh.instanceMatrix;
+    matrices.array.set(snow.matrices);
+    snow.blobs.forEach(([bx, , bz, sx, , sz], i) => {
+      if (!points.some(([px, pz]) => Math.hypot(bx - x - px, bz - pz) < 2.8 + Math.max(sx, sz))) return;
+      matrices.array.fill(0, i * 16, i * 16 + 16);
+      matrices.array[i * 16 + 15] = 1;
+    });
+    matrices.needsUpdate = true;
+    snow.mesh.boundingSphere = null;
   }
 
   function buildSegment(index) {
@@ -1290,7 +1310,7 @@ export function createWorld(scene) {
         const w = 8 + Math.random() * 15;
         const d = 12 + Math.random() * 6;
         const type = ['stepped', 'cylinder', 'monolith'][(index * 2 + b + (side > 0 ? 1 : 0)) % 3];
-        const h = (type === 'monolith' ? 55 : type === 'cylinder' ? 43 : 35) + Math.random() * 48;
+        const h = (type === 'monolith' ? 55 : type === 'cylinder' ? 43 : 35) + Math.random() * 48 + FLIGHT_ALTITUDE_OFFSET;
         const x = side * (17.5 + w * 0.5 + Math.random() * 2.5);
         const zOff = (b - 0.5) * 16.5;
 
@@ -1305,7 +1325,7 @@ export function createWorld(scene) {
     // Lower rooftop building beneath the flight path
     const roofW = 12 + Math.random() * 6;
     const roofD = 16 + Math.random() * 5;
-    const roofH = 7 + Math.random() * 4.5;
+    const roofH = 7 + Math.random() * 4.5 + FLIGHT_ALTITUDE_OFFSET;
     const roofX = (Math.random() - 0.5) * 14;
     const roofY = -18 + roofH * 0.5;
     const roofTopY = -18 + roofH;
@@ -1324,7 +1344,7 @@ export function createWorld(scene) {
     }
 
     // Thin crisp flush snow sheet sitting right on top of the lower rooftop
-    const roofSnow = addDriftSnowCap(seg, roofX, roofTopY, 0, roofW + 0.24, roofD + 0.24, 0.55);
+    const roofSnow = addDriftSnowCap(seg, roofX, roofTopY, 0, roofW + 0.24, roofD + 0.24, 0.55, false, true);
 
     const rVent = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.65, 1.4), metalDetailMat);
     rVent.position.set(roofX - roofW * 0.32, roofTopY + 0.42, -roofD * 0.28);
@@ -1346,7 +1366,7 @@ export function createWorld(scene) {
     const chunk = {
       group: seg,
       pads: [createLandingPad(seg), createLandingPad(seg)],
-      padRoof: { x: roofX, width: roofW, depth: roofD, y: roofSnow.topY + 0.12 },
+      padRoof: { x: roofX, width: roofW, depth: roofD, topY: roofTopY, snow: roofSnow.tracking },
       pattern: null,
     };
     randomizePads(chunk, segments.at(-1)?.pattern, index === 0);
